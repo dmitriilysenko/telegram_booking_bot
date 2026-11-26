@@ -196,17 +196,14 @@ def deactivate_past_bookings() -> int:
 # AIRSOFT
 # ============================================================
 
-def send_airsoft_reminder(gender: str):
-    """
-    Опрос участников группы (gender) о подтверждении airsoft на текущую неделю.
-    Не шлём, если тренировка отменена или уже все ответили.
-    """
+def send_airsoft_reminder():
+    """Рассылка опроса только тем, кто ещё не ответил."""
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
 
     training = AirsoftTraining.objects.filter(week_start=week_start).first()
     if not training or training.status == 'cancelled':
-        logger.info(f'ℹ️ Airsoft {gender}: тренировка отменена/нет — опрос не шлём')
+        logger.info('ℹ️ Airsoft: тренировка отменена/нет — опрос не шлём')
         return
 
     answered_ids = AirsoftConfirmation.objects.filter(
