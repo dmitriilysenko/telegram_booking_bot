@@ -204,24 +204,21 @@ def send_airsoft_reminder(gender: str):
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
 
-    training = AirsoftTraining.objects.filter(
-        gender=gender, week_start=week_start,
-    ).first()
-
+    training = AirsoftTraining.objects.filter(week_start=week_start).first()
     if not training or training.status == 'cancelled':
         logger.info(f'ℹ️ Airsoft {gender}: тренировка отменена/нет — опрос не шлём')
         return
 
     answered_ids = AirsoftConfirmation.objects.filter(
-        week_start=week_start, gender=gender,
+        week_start=week_start,
     ).values_list('user_id', flat=True)
 
     users = User.objects.filter(
-        is_airsoft_member=True, gender=gender,
+        is_airsoft_member=True,
     ).exclude(id__in=answered_ids)
 
     if not users.exists():
-        logger.info(f'ℹ️ Airsoft {gender}: все уже ответили — пропускаем')
+        logger.info('ℹ️ Airsoft: все уже ответили — пропускаем')
         return
 
     keyboard = InlineKeyboardMarkup().add(
@@ -240,86 +237,57 @@ def send_airsoft_reminder(gender: str):
 
 
 def create_weekly_airsoft_trainings():
-    """Пн 09:00 — создаёт AirsoftTraining(pending) на текущую неделю для M и F."""
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
-    for gender in ('M', 'F'):
-        _, created = AirsoftTraining.objects.get_or_create(
-            gender=gender, week_start=week_start,
-            defaults={'status': 'pending'},
-        )
-        if created:
-            logger.info(f'🆕 AirsoftTraining: {gender} — {week_start}')
+    _, created = AirsoftTraining.objects.get_or_create(
+        week_start=week_start,
+        defaults={'status': 'pending'},
+    )
+    if created:
+        logger.info(f'🆕 AirsoftTraining на {week_start}')
 
-
-def send_airsoft_boys():
-    send_airsoft_reminder('M')
-
-
-def send_airsoft_girls():
-    send_airsoft_reminder('F')
-
-
-def schedule_cancellation_notification(
-    gender: str, week_start, cancelled_by_telegram_id: int,
-):
-    """Ставит DateTrigger через 10 минут после отмены тренировки."""
+def schedule_cancellation_notification(week_start, cancelled_by_telegram_id: int):
     if _scheduler is None:
-        logger.error('⚠️ Планировщик не запущен — отмена не будет разослана')
+        logger.error('⚠️ Планировщик не запущен')
         return
     run_at = timezone.now() + timedelta(minutes=CANCELLATION_DELAY_MINUTES)
-    job_id = f'airsoft_cancel_{gender}_{week_start.isoformat()}'
+    job_id = f'airsoft_cancel_{week_start.isoformat()}'
     _scheduler.add_job(
         send_cancellation_notification,
         trigger=DateTrigger(run_date=run_at),
-        args=[gender, week_start, cancelled_by_telegram_id],
+        args=[week_start, cancelled_by_telegram_id],
         id=job_id,
         replace_existing=True,
     )
-    logger.info(f'⏳ Отложено уведомление об отмене {gender} на {run_at}')
 
 
-def send_cancellation_notification(
-    gender: str, week_start, cancelled_by_telegram_id: int,
-):
-    """Шлёт уведомление об отмене, если тренировка всё ещё cancelled."""
-    training = AirsoftTraining.objects.filter(
-        gender=gender, week_start=week_start,
-    ).first()
-
+def send_cancellation_notification(week_start, cancelled_by_telegram_id: int):
+    training = AirsoftTraining.objects.filter(week_start=week_start).first()
     if not training or training.status != 'cancelled':
-        logger.info(f'ℹ️ Airsoft {gender}: отмена отменена — уведомление не шлём')
         return
 
     trainers = User.objects.filter(is_trainer=True).exclude(
         telegram_id=cancelled_by_telegram_id,
     )
-    members = User.objects.filter(is_airsoft_member=True, gender=gender)
+    members = User.objects.filter(is_airsoft_member=True)
 
     recipients = set(trainers.values_list('telegram_id', flat=True))
     recipients |= set(members.values_list('telegram_id', flat=True))
 
     if not recipients:
-        logger.info(f'ℹ️ Airsoft {gender}: получателей нет — пропускаем')
         return
 
-    dt = get_training_dt(week_start, gender)
+    dt = get_training_dt(week_start)
     weekday = WEEKDAY_NAMES[dt.weekday()]
-    gender_label = 'парней' if gender == 'M' else 'девушек'
     text = (
         f'❌ *Тренер отменил тренировку по airsoft*\n\n'
-        f'Группа: {gender_label}\n'
         f'Когда: {weekday} {dt.strftime("%d.%m %H:%M")}'
     )
-
     for telegram_id in recipients:
         try:
             bot.send_message(telegram_id, text, parse_mode='Markdown')
         except Exception as e:
-            logger.error(f'❌ Уведомление об отмене {telegram_id}: {e}')
-
-    logger.info(f'✅ Уведомление об отмене {gender} отправлено {len(recipients)}')
-
+            logger.error(f'❌ {telegram_id}: {e}')
 
 # ============================================================
 # ОТКРЫТИЕ ЗАПИСИ
@@ -388,19 +356,12 @@ def start_scheduler():
         replace_existing=True,
     )
 
-    # Airsoft-опросы
-    # _scheduler.add_job(
-    #     send_airsoft_boys,
-    #     trigger=CronTrigger(day_of_week='fri', hour=12, minute=0),
-    #     id='airsoft_boys',
-    #     replace_existing=True,
-    # )
-    # _scheduler.add_job(
-    #     send_airsoft_girls,
-    #     trigger=CronTrigger(day_of_week='thu', hour=12, minute=0),
-    #     id='airsoft_girls',
-    #     replace_existing=True,
-    # )
+    _scheduler.add_job(
+        send_airsoft_reminder,
+        trigger=CronTrigger(day_of_week='fri', hour=12, minute=0),
+        id='airsoft_reminder',
+        replace_existing=True,
+    )
 
     # Уведомление об открытии записи — Пн 09:00
     _scheduler.add_job(

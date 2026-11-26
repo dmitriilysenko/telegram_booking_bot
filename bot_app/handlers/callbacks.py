@@ -456,38 +456,24 @@ def airsoft_callback(call: CallbackQuery):
 
 @bot.callback_query_handler(func=lambda call: call.data in ('airsoft_yes', 'airsoft_no'))
 def airsoft_confirm(call: CallbackQuery):
-    """Участник: подтвердить/отказаться (группа — user.gender)."""
     bot.answer_callback_query(call.id)
     user = get_user_from_callback(call)
     if not user:
         return
     if user.is_trainer:
-        # Тренер не должен нажимать «участник» — но если нажал, покажем тренерскую клавиатуру
         bot.edit_message_text(
-            format_airsoft_text(user),
+            format_airsoft_text(user)[0],
             chat_id=call.message.chat.id,
             message_id=call.message.message_id,
             reply_markup=get_airsoft_trainer_keyboard(),
             parse_mode='Markdown',
         )
         return
-    if not user.gender:
-        bot.edit_message_text(
-            '❌ Не указан пол — обратитесь к тренеру, '
-            'чтобы он назначил вам группу (парни/девушки).',
-            chat_id=call.message.chat.id,
-            message_id=call.message.message_id,
-            reply_markup=InlineKeyboardMarkup().add(
-                InlineKeyboardButton('🏠 Главное меню',
-                                     callback_data='nav_main'),
-            ),
-        )
-        return
     confirmed = call.data == 'airsoft_yes'
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
     AirsoftConfirmation.objects.update_or_create(
-        user=user, week_start=week_start, gender=user.gender,
+        user=user, week_start=week_start,
         defaults={'confirmed': confirmed},
     )
     text, has_upcoming = format_airsoft_text(user)
@@ -511,14 +497,11 @@ def trainer_airsoft(call: CallbackQuery):
     user = get_user_from_callback(call)
     if not user or not user.is_trainer:
         return
-
-    _, gender, intent = call.data.split('_')
+    _, intent = call.data.split('_')   # trainer_yes / trainer_no
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
 
-    training, _ = AirsoftTraining.objects.get_or_create(
-        gender=gender, week_start=week_start,
-    )
+    training, _ = AirsoftTraining.objects.get_or_create(week_start=week_start)
     if intent == 'yes':
         training.status = 'confirmed'
         training.cancelled_by = None
@@ -527,14 +510,11 @@ def trainer_airsoft(call: CallbackQuery):
         training.status = 'cancelled'
         training.cancelled_by = user
         training.cancelled_at = timezone.now()
-    training.save(update_fields=(
-        'status', 'cancelled_by', 'cancelled_at', 'updated_at',
-    ))
+    training.save(update_fields=('status', 'cancelled_by', 'cancelled_at', 'updated_at'))
 
     if intent == 'no':
-        schedule_cancellation_notification(
-            gender, week_start, user.telegram_id,
-        )
+        schedule_cancellation_notification(week_start, user.telegram_id)
+
     text, has_upcoming = format_airsoft_text(user)
     keyboard = (
         get_airsoft_trainer_keyboard() if has_upcoming

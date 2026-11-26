@@ -5,7 +5,7 @@ from bot_app.models import Booking
 from bot_app.core import BOT_LINK
 from bot_app.config import (
     MAX_PEOPLE_PER_SLOT, VALID_SLOTS, WEEKDAY_NAMES, WEEKDAY_NAMES_SHORT,
-    HIDDEN_SLOTS
+    HIDDEN_SLOTS, HIDDEN_SLOTS_BY_DAY
 )
 
 
@@ -54,8 +54,10 @@ def get_slots_for_week(week_start: date = None, show_past: bool = False) -> list
         booked_count = bookings.count()
 
         # 4. Скрыт ли интервал на эту дату?
-        is_hidden = (dt, time_obj) in HIDDEN_SLOTS
-
+        is_hidden = (
+            (dt, time_obj) in HIDDEN_SLOTS
+            or (day, time_obj) in HIDDEN_SLOTS_BY_DAY
+        )
         # 5. Скрытый интервал считаем недоступным, даже если есть места
         is_full = booked_count >= MAX_PEOPLE_PER_SLOT or is_hidden
         free_slots = 0 if is_hidden else (MAX_PEOPLE_PER_SLOT - booked_count)

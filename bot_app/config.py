@@ -19,6 +19,9 @@ VALID_SLOTS = [
 HIDDEN_SLOTS = [
     (date(2026, 11, 14), time(16, 10)),   # только 14.11
 ]
+HIDDEN_SLOTS_BY_DAY = [
+    (4, time(16, 10)),  # каждая пятница, 16:10 (PCP-винтовки)
+]
 
 WEEKDAY_NAMES = {
     MONDAY: 'Понедельник',

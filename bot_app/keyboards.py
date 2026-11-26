@@ -42,15 +42,10 @@ def get_airsoft_member_keyboard() -> InlineKeyboardMarkup:
 
 
 def get_airsoft_trainer_keyboard() -> InlineKeyboardMarkup:
-    """Тренер: 4 кнопки — подтвердить/отменить для девушек/парней."""
     kb = InlineKeyboardMarkup(row_width=2)
     kb.add(
-        InlineKeyboardButton('✅ Чт (девушки)', callback_data='trainer_F_yes'),
-        InlineKeyboardButton('❌ Чт (девушки)', callback_data='trainer_F_no'),
-    )
-    kb.add(
-        InlineKeyboardButton('✅ Пт (парни)', callback_data='trainer_M_yes'),
-        InlineKeyboardButton('❌ Пт (парни)', callback_data='trainer_M_no'),
+        InlineKeyboardButton('✅ Подтвердить', callback_data='trainer_yes'),
+        InlineKeyboardButton('❌ Отменить', callback_data='trainer_no'),
     )
     kb.add(InlineKeyboardButton('🏠 Главное меню', callback_data='nav_main'))
     return kb

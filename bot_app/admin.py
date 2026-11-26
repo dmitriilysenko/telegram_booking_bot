@@ -79,17 +79,16 @@ class ReviewAdmin(admin.ModelAdmin):
 
 @admin.register(AirsoftTraining)
 class AirsoftTrainingAdmin(admin.ModelAdmin):
-    list_display = ('id', 'gender', 'week_start', 'status', 'updated_at')
-    list_filter = ('status', 'gender', 'week_start')
-    search_fields = ('week_start',)
+    list_display = ('id', 'week_start', 'status', 'cancelled_by', 'updated_at')
+    list_filter = ('status', 'week_start')
     readonly_fields = ('updated_at',)
-    ordering = ('-week_start', 'gender')
+    ordering = ('-week_start',)
 
 
 @admin.register(AirsoftConfirmation)
 class AirsoftConfirmationAdmin(admin.ModelAdmin):
-    list_display = ('id', 'user', 'week_start', 'gender', 'confirmed', 'created_at')
-    list_filter = ('confirmed', 'gender', 'week_start')
+    list_display = ('id', 'user', 'week_start', 'confirmed', 'created_at')
+    list_filter = ('confirmed', 'week_start')
     search_fields = ('user__display_name', 'user__telegram_id')
     readonly_fields = ('created_at',)
-    ordering = ('-week_start', 'gender', 'user')
+    ordering = ('-week_start', 'user')
