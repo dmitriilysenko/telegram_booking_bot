@@ -1,3 +1,4 @@
+from telebot.apihelper import ApiTelegramException
 from datetime import datetime, timedelta
 
 from django.db import IntegrityError
@@ -419,6 +420,9 @@ def reg_airsoft(call: CallbackQuery):
         reply_markup=get_registration_keyboard(user),
     )
 
+# ============================================================
+# Airsoft: меню
+# ============================================================
 @bot.callback_query_handler(func=lambda call: call.data == 'airsoft')
 def airsoft_callback(call: CallbackQuery):
     """Кнопка «Airsoft» — проверка is_airsoft_member, вывод тренировок."""
@@ -436,7 +440,8 @@ def airsoft_callback(call: CallbackQuery):
             ),
         )
         return
-    text, has_upcoming = format_airsoft_text(user)
+
+    text, has_upcoming = format_airsoft_text()   # ← без user
     if has_upcoming:
         keyboard = (
             get_airsoft_trainer_keyboard() if user.is_trainer
@@ -454,6 +459,9 @@ def airsoft_callback(call: CallbackQuery):
         parse_mode='Markdown',
     )
 
+# ============================================================
+# Airsoft: участник подтверждает/отказывается
+# ============================================================
 @bot.callback_query_handler(func=lambda call: call.data in ('airsoft_yes', 'airsoft_no'))
 def airsoft_confirm(call: CallbackQuery):
     bot.answer_callback_query(call.id)
@@ -462,7 +470,7 @@ def airsoft_confirm(call: CallbackQuery):
         return
     if user.is_trainer:
         bot.edit_message_text(
-            format_airsoft_text(user)[0],
+            format_airsoft_text()[0],   # ← без user
             chat_id=call.message.chat.id,
             message_id=call.message.message_id,
             reply_markup=get_airsoft_trainer_keyboard(),
@@ -476,7 +484,7 @@ def airsoft_confirm(call: CallbackQuery):
         user=user, week_start=week_start,
         defaults={'confirmed': confirmed},
     )
-    text, has_upcoming = format_airsoft_text(user)
+    text, has_upcoming = format_airsoft_text()   # ← без user
     keyboard = (
         get_airsoft_member_keyboard() if has_upcoming
         else InlineKeyboardMarkup().add(
@@ -491,12 +499,16 @@ def airsoft_confirm(call: CallbackQuery):
         parse_mode='Markdown',
     )
 
+# ============================================================
+# Airsoft: тренер подтверждает/отменяет
+# ============================================================
 @bot.callback_query_handler(func=lambda call: call.data.startswith('trainer_'))
 def trainer_airsoft(call: CallbackQuery):
     bot.answer_callback_query(call.id)
     user = get_user_from_callback(call)
     if not user or not user.is_trainer:
         return
+
     _, intent = call.data.split('_')   # trainer_yes / trainer_no
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
@@ -515,17 +527,24 @@ def trainer_airsoft(call: CallbackQuery):
     if intent == 'no':
         schedule_cancellation_notification(week_start, user.telegram_id)
 
-    text, has_upcoming = format_airsoft_text(user)
+    # Передаем training явно, чтобы текст обновился сразу
+    text, has_upcoming = format_airsoft_text(training=training)   # ← без user
+
     keyboard = (
         get_airsoft_trainer_keyboard() if has_upcoming
         else InlineKeyboardMarkup().add(
             InlineKeyboardButton('🏠 Главное меню', callback_data='nav_main'),
         )
     )
-    bot.edit_message_text(
-        text,
-        chat_id=call.message.chat.id,
-        message_id=call.message.message_id,
-        reply_markup=keyboard,
-        parse_mode='Markdown',
-    )
+
+    try:
+        bot.edit_message_text(
+            text,
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=keyboard,
+            parse_mode='Markdown',
+        )
+    except ApiTelegramException as e:
+        if 'message is not modified' not in str(e):
+            logger.error(f'Ошибка edit_message_text в trainer_airsoft: {e}')

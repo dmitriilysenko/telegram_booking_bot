@@ -2,17 +2,16 @@
 Планировщик задач (APScheduler + DjangoJobStore).
 
 Джобы:
-- reminder_checker           — каждые 5 мин: напоминание за 25–35 мин до якорного интервала (группа интервалов одним сообщением)
-- daily_schedule             — 17:30: расписание в группу
+- reminder_checker           — каждые 5 мин: напоминание за 25–35 мин до якорного интервала
+- daily_schedule             — 17:30: расписание в группу (Пн–Пт)
 - deactivate_past_bookings   — каждые 5 мин: гасит is_active у записей, время которых наступило
 - create_weekly_airsoft      — пн 09:00: создаёт AirsoftTraining на текущую неделю
 - booking_open_notification  — пн 09:00: уведомление «Запись открыта!»
-- airsoft_boys               — пт 12:00: опрос парней
-- airsoft_girls              — чт 12:00: опрос девушек
+- airsoft_reminder           — пт 12:00: опрос участников airsoft
 - + отложенные job'ы отмены airsoft (DateTrigger, создаются из callbacks)
 """
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from django.core.cache import cache
 from django.utils import timezone

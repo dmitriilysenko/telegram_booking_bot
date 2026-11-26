@@ -12,6 +12,7 @@ STATUS_ICONS = {
     'cancelled': '❌',
 }
 
+
 def get_training_dt(week_start: date) -> datetime:
     """aware datetime тренировки: пятница 16:20."""
     dt = week_start + timedelta(days=4)  # пятница
@@ -19,10 +20,11 @@ def get_training_dt(week_start: date) -> datetime:
         datetime.combine(dt, datetime.min.time()).replace(hour=16, minute=20)
     )
 
-def format_airsoft_text(user):
+
+def format_airsoft_text(training=None):
     """
     Возвращает (text, has_upcoming).
-    has_upcoming=False — если обе тренировки на текущей неделе уже прошли.
+    has_upcoming=False — если тренировка на текущей неделе уже прошла.
     """
     now = timezone.localtime(timezone.now())
     today = now.date()
@@ -32,8 +34,12 @@ def format_airsoft_text(user):
     if slot_dt <= now:
         return '📭 На этой неделе тренировок больше нет.', False
 
-    training = AirsoftTraining.objects.filter(week_start=week_start).first()
-    if not training:
+    # Если тренировка передана явно — используем её, иначе ищем в БД
+    if training is None:
+        training = AirsoftTraining.objects.filter(
+            week_start=week_start).first()
+
+    if training:
         status = f'{STATUS_ICONS.get(training.status, "")} {training.get_status_display()}'
     else:
         status = '⏳ Тренировка не подтверждена'
