@@ -58,7 +58,8 @@ def get_airsoft_trainer_keyboard() -> InlineKeyboardMarkup:
 
 def get_registration_keyboard(user) -> InlineKeyboardMarkup:
     """Клавиатура для уведомления админу: пол + airsoft (все кнопки)."""
-    kb = InlineKeyboardMarkup().add(
+    kb = InlineKeyboardMarkup()
+    kb.add(
         InlineKeyboardButton(
             f'{"✅ " if user.gender == "M" else ""}👦 Парень',
             callback_data=f'reg_gender_{user.id}_M',
@@ -66,8 +67,8 @@ def get_registration_keyboard(user) -> InlineKeyboardMarkup:
         InlineKeyboardButton(
             f'{"✅ " if user.gender == "F" else ""}👧 Девушка',
             callback_data=f'reg_gender_{user.id}_F',
-        ),
-    ).add(
+        ))
+    kb.add(
         InlineKeyboardButton(
             f'{"✅ " if user.is_airsoft_member else ""}🎯 Airsoft',
             callback_data=f'reg_airsoft_{user.id}_1',
@@ -75,8 +76,9 @@ def get_registration_keyboard(user) -> InlineKeyboardMarkup:
         InlineKeyboardButton(
             f'{"✅ " if not user.is_airsoft_member else ""}🚫 Не airsoft',
             callback_data=f'reg_airsoft_{user.id}_0',
-        ),
+        )
     )
+    kb.add(InlineKeyboardButton('🏠 Главное меню', callback_data='nav_main'))
     return kb
 
 

@@ -389,18 +389,18 @@ def start_scheduler():
     )
 
     # Airsoft-опросы
-    _scheduler.add_job(
-        send_airsoft_boys,
-        trigger=CronTrigger(day_of_week='fri', hour=12, minute=0),
-        id='airsoft_boys',
-        replace_existing=True,
-    )
-    _scheduler.add_job(
-        send_airsoft_girls,
-        trigger=CronTrigger(day_of_week='thu', hour=12, minute=0),
-        id='airsoft_girls',
-        replace_existing=True,
-    )
+    # _scheduler.add_job(
+    #     send_airsoft_boys,
+    #     trigger=CronTrigger(day_of_week='fri', hour=12, minute=0),
+    #     id='airsoft_boys',
+    #     replace_existing=True,
+    # )
+    # _scheduler.add_job(
+    #     send_airsoft_girls,
+    #     trigger=CronTrigger(day_of_week='thu', hour=12, minute=0),
+    #     id='airsoft_girls',
+    #     replace_existing=True,
+    # )
 
     # Уведомление об открытии записи — Пн 09:00
     _scheduler.add_job(
