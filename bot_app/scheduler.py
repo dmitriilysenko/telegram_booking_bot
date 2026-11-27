@@ -11,7 +11,7 @@
 - + отложенные job'ы отмены airsoft (DateTrigger, создаются из callbacks)
 """
 
-from datetime import timedelta
+from datetime import timedelta, datetime
 
 from django.core.cache import cache
 from django.utils import timezone

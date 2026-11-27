@@ -7,7 +7,7 @@ MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY = range(7)
 SLOTS_BY_DAY = {
     TUESDAY: (time(11, 30), time(11, 45), time(12, 0), time(17, 10)),
     THURSDAY: (time(11, 30), time(11, 45), time(12, 0), time(17, 10)),
-    FRIDAY: (time(11, 30), time(11, 45), time(12, 0), time(16, 10)),
+    FRIDAY: (time(11, 30), time(11, 45), time(12, 0), time(13, 40), time(16, 10)),
 }
 
 VALID_SLOTS = [
