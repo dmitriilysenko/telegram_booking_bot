@@ -22,7 +22,7 @@ from bot_app.config import (
 from bot_app.keyboards import (
     get_navigation_keyboard, get_airsoft_member_keyboard,
     get_airsoft_trainer_keyboard, get_registration_keyboard,
-    get_registration_text)
+    get_registration_text, get_return_keyboard)
 from bot_app.services.airsoft import format_airsoft_text
 from bot_app.services.schedule import get_current_week_start
 from bot_app.services.booking import check_booking_limits
@@ -326,7 +326,9 @@ def review_callback(call: CallbackQuery):
     """Кнопка «Отзыв» -> ждём текст (FSM, 1 шаг)."""
     bot.answer_callback_query(call.id)
     bot.clear_step_handler_by_chat_id(call.message.chat.id)
-    msg = bot.send_message(call.message.chat.id, '✍️ Напиши отзыв о работе бота:')
+    keyboard = get_return_keyboard()
+    msg = bot.send_message(call.message.chat.id, '✍️ Напиши отзыв о работе бота:', reply_markup=keyboard)
+    bot.edit_message_text()
     bot.register_next_step_handler(msg, save_review)
 
 
@@ -361,7 +363,9 @@ def profile_edit_name(call: CallbackQuery):
     """Кнопка «Изменить имя» -> ждём новое имя (FSM, 1 шаг)."""
     bot.answer_callback_query(call.id)
     bot.clear_step_handler_by_chat_id(call.message.chat.id)
-    msg = bot.send_message(call.message.chat.id, 'Введи новое имя для расписания:')
+    keyboard = get_return_keyboard()
+    msg = bot.send_message(call.message.chat.id, 'Введи новое имя для расписания:', reply_markup=keyboard)
+    bot.edit_message_text()
     bot.register_next_step_handler(msg, save_display_name)
 
 

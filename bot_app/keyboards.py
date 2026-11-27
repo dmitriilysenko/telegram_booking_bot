@@ -1,5 +1,5 @@
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
-
+from handlers import buttons as tg_buttons
 
 def get_navigation_keyboard(
         show_my_bookings: bool = True,
@@ -13,22 +13,36 @@ def get_navigation_keyboard(
     keyboard = InlineKeyboardMarkup(row_width=2)
     buttons = []
     if show_my_bookings:
-        buttons.append(InlineKeyboardButton('📋 Мои записи', callback_data='nav_my_bookings'))
+        buttons.append(tg_buttons.my_bookings())
     if show_book:
-        buttons.append(InlineKeyboardButton('📝 Записаться', callback_data='book'))
+        buttons.append(tg_buttons.book())
     if show_schedule:
-        buttons.append(InlineKeyboardButton('📅 Расписание', callback_data='nav_schedule'))
+        buttons.append(tg_buttons.schedule())
     if show_airsoft:
-        buttons.append(InlineKeyboardButton('🎯 Airsoft', callback_data='airsoft'))
+        buttons.append(tg_buttons.airsoft())
     if show_profile:
-        buttons.append(InlineKeyboardButton('👤 Кабинет', callback_data='nav_profile'))
+        buttons.append(tg_buttons.profile())
     if show_main:
-        buttons.append(InlineKeyboardButton('🏠 Главное меню', callback_data='nav_main'))
+        buttons.append(tg_buttons.nav_main())
     if show_review:
-        buttons.append(InlineKeyboardButton('✍️ Отзыв', callback_data='review'))
+        buttons.append(tg_buttons.review())
     keyboard.add(*buttons)
     return keyboard
 
+def get_return_keyboard() -> InlineKeyboardMarkup:
+    keyboard = InlineKeyboardMarkup(row_width=2)
+    keyboard.add(tg_buttons.schedule(), tg_buttons.profile(), tg_buttons.nav_main())
+    return keyboard
+
+def get_profile_keyboard() -> InlineKeyboardMarkup:
+    keyboard = InlineKeyboardMarkup(row_width=2)
+    keyboard.add(
+        tg_buttons.edit_name(),
+        tg_buttons.my_bookings(),
+        tg_buttons.review(),
+        tg_buttons.nav_main()
+    )
+    return keyboard
 
 def get_airsoft_member_keyboard() -> InlineKeyboardMarkup:
     """Участник: подтвердить/отказаться (группа — по user.gender)."""

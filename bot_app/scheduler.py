@@ -54,7 +54,7 @@ def send_reminder_group(slot_times: tuple):
     today = timezone.localdate()
     day_name = WEEKDAY_NAMES[today.weekday()]
 
-    lines = ['⏰ <b>Напоминание!</b>', f'📅 {day_name} {today.strftime("%d.%m")}', '']
+    lines = ['<b>Напоминание!</b>', f'{day_name} {today.strftime("%d.%m")}', '']
     has_any = False
 
     for t in slot_times:

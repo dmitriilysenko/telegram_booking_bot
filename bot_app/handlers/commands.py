@@ -15,6 +15,7 @@ get_current_week_start, format_schedule_text
 )
 from bot_app.keyboards import (
     get_navigation_keyboard, get_registration_keyboard, get_registration_text,
+    get_return_keyboard, get_profile_keyboard
 )
 
 
@@ -26,11 +27,10 @@ def get_user_by_telegram_id(telegram_id: int):
 def get_user_from_message(message: Message):
     """Получает пользователя из сообщения, если он зарегистрирован"""
     user = get_user_by_telegram_id(message.from_user.id)
-    verb = 'зарегистрирован' if user.gender == 'M' else 'зарегистрирована'
     if not user:
         bot.send_message(
             message.chat.id,
-            f'❌ Ты не {verb}! Напиши /start'
+            f'❌ Ты не зарегистрирован(а)! Напиши /start'
         )
         return None
     return user
@@ -86,13 +86,8 @@ def profile_command(message: Message):
         f'Airsoft: {"✅" if user.is_airsoft_member else "❌"}\n'
         f'Пол: {"👦" if user.gender == "M" else "👧" if user.gender == "F" else "—"}\n'
     )
-    kb = InlineKeyboardMarkup(row_width=2).add(
-        InlineKeyboardButton('✏️ Изменить имя', callback_data='profile_edit_name'),
-        InlineKeyboardButton('📋 Мои записи', callback_data='nav_my_bookings'),
-    ).add(
-        InlineKeyboardButton('✍️ Оставить отзыв', callback_data='review'),
-    )
-    bot.send_message(message.chat.id, text, parse_mode='Markdown', reply_markup=kb)
+    keyboard = get_profile_keyboard()
+    bot.send_message(message.chat.id, text, parse_mode='Markdown', reply_markup=keyboard)
 
 @bot.message_handler(commands=['reviews'])
 def reviews_command(message: Message):
@@ -108,7 +103,8 @@ def reviews_command(message: Message):
         f'👤 {r.user.display_name} ({r.created_at:%d.%m %H:%M}):\n{r.text}'
         for r in reviews
     )
-    bot.send_message(message.chat.id, text)
+    keyboard = get_return_keyboard()
+    bot.send_message(message.chat.id, text, parse_mode='Markdown', reply_markup=keyboard)
 
 @bot.message_handler(commands=['main'])
 def main_command(message: Message):
@@ -149,7 +145,7 @@ def schedule_command(message: Message):
             f"📅 На неделе {week_range} больше нет доступных интервалов.\n\n"
             f"Следующая неделя откроется в понедельник в {BOOKING_OPEN_HOUR}:00."
         )
-        keyboard = get_navigation_keyboard()
+        keyboard = get_return_keyboard()
         bot.send_message(message.chat.id, text, reply_markup=keyboard)
         return
 
@@ -217,7 +213,7 @@ def book_command(message: Message):
             f"Осталось: {hours} ч {minutes} мин\n\n"
             f"📅 Следующая неделя откроется: {week_start.strftime('%d.%m')} в {BOOKING_OPEN_HOUR}:00"
         )
-        keyboard = get_navigation_keyboard()
+        keyboard = get_return_keyboard()
         bot.send_message(
             message.chat.id,
             text,
@@ -231,7 +227,7 @@ def book_command(message: Message):
     today = timezone.localdate()
     if today.weekday() >= 5:
         text = f"😴 В выходные записи нет."
-        keyboard = get_navigation_keyboard()
+        keyboard = get_return_keyboard()
         bot.send_message(
             message.chat.id,
             text,
@@ -241,7 +237,7 @@ def book_command(message: Message):
 
     if not available:
         text = f"😞 На неделе {week_range} нет свободных мест."
-        keyboard = get_navigation_keyboard()
+        keyboard = get_return_keyboard()
         bot.send_message(
             message.chat.id,
             text,
@@ -295,13 +291,7 @@ def my_bookings_command(message: Message):
 
     if not bookings:
         text = '📭 У тебя нет активных записей на текущую неделю.'
-        keyboard = InlineKeyboardMarkup(row_width=2)
-        keyboard.add(
-            InlineKeyboardButton('📝 Записаться', callback_data='book'),
-            InlineKeyboardButton('📅 Расписание', callback_data='nav_schedule'),
-        )
-        keyboard.add(
-            InlineKeyboardButton("🏠 Главное меню", callback_data="nav_main"))
+        keyboard = get_return_keyboard()
         bot.send_message(message.chat.id, text, reply_markup=keyboard)
         return
 
