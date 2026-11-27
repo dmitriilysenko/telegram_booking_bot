@@ -1,5 +1,5 @@
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
-from handlers import buttons as tg_buttons
+from .handlers import buttons as tg_buttons
 
 def get_navigation_keyboard(
         show_my_bookings: bool = True,
