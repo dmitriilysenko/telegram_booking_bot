@@ -54,17 +54,6 @@ def get_airsoft_member_keyboard() -> InlineKeyboardMarkup:
     )
     return kb
 
-
-def get_airsoft_trainer_keyboard() -> InlineKeyboardMarkup:
-    kb = InlineKeyboardMarkup(row_width=2)
-    kb.add(
-        InlineKeyboardButton('✅ Подтвердить', callback_data='trainer_yes'),
-        InlineKeyboardButton('❌ Отменить', callback_data='trainer_no'),
-    )
-    kb.add(InlineKeyboardButton('🏠 Главное меню', callback_data='nav_main'))
-    return kb
-
-
 def get_registration_keyboard(user) -> InlineKeyboardMarkup:
     """Клавиатура для уведомления админу: пол + airsoft (все кнопки)."""
     kb = InlineKeyboardMarkup()

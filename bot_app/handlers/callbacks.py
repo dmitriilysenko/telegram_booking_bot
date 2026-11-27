@@ -21,8 +21,7 @@ from bot_app.config import (
 )
 from bot_app.keyboards import (
     get_navigation_keyboard, get_airsoft_member_keyboard,
-    get_airsoft_trainer_keyboard, get_registration_keyboard,
-    get_registration_text, get_return_keyboard)
+    get_registration_keyboard, get_registration_text, get_return_keyboard)
 from bot_app.services.airsoft import format_airsoft_text
 from bot_app.services.schedule import get_current_week_start
 from bot_app.services.booking import check_booking_limits
@@ -447,10 +446,7 @@ def airsoft_callback(call: CallbackQuery):
 
     text, has_upcoming = format_airsoft_text()   # ← без user
     if has_upcoming:
-        keyboard = (
-            get_airsoft_trainer_keyboard() if user.is_trainer
-            else get_airsoft_member_keyboard()
-        )
+        keyboard = get_airsoft_member_keyboard()
     else:
         keyboard = InlineKeyboardMarkup().add(
             InlineKeyboardButton('🏠 Главное меню', callback_data='nav_main'),
@@ -472,7 +468,6 @@ def airsoft_confirm(call: CallbackQuery):
     user = get_user_from_callback(call)
     if not user:
         return
-
     confirmed = call.data == 'airsoft_yes'
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
