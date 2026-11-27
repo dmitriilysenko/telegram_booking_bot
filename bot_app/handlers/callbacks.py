@@ -328,7 +328,6 @@ def review_callback(call: CallbackQuery):
     bot.clear_step_handler_by_chat_id(call.message.chat.id)
     keyboard = get_return_keyboard()
     msg = bot.send_message(call.message.chat.id, '✍️ Напиши отзыв о работе бота:', reply_markup=keyboard)
-    bot.edit_message_text()
     bot.register_next_step_handler(msg, save_review)
 
 
@@ -365,7 +364,6 @@ def profile_edit_name(call: CallbackQuery):
     bot.clear_step_handler_by_chat_id(call.message.chat.id)
     keyboard = get_return_keyboard()
     msg = bot.send_message(call.message.chat.id, 'Введи новое имя для расписания:', reply_markup=keyboard)
-    bot.edit_message_text()
     bot.register_next_step_handler(msg, save_display_name)
 
 

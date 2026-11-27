@@ -104,7 +104,7 @@ def reviews_command(message: Message):
         for r in reviews
     )
     keyboard = get_return_keyboard()
-    bot.send_message(message.chat.id, text, parse_mode='Markdown', reply_markup=keyboard)
+    bot.send_message(message.chat.id, text, reply_markup=keyboard)
 
 @bot.message_handler(commands=['main'])
 def main_command(message: Message):
