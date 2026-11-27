@@ -256,6 +256,21 @@ def schedule_cancellation_notification(week_start, cancelled_by_telegram_id: int
         replace_existing=True,
     )
 
+def cancel_scheduled_cancellation(week_start):
+    """
+    Отменяет запланированное уведомление об отмене airsoft (если было).
+    Вызывается, когда тренер передумал и подтвердил тренировку.
+    """
+    if _scheduler is None:
+        logger.warning('⚠️ Планировщик не запущен — нечего отменять')
+        return
+    job_id = f'airsoft_cancel_{week_start.isoformat()}'
+    try:
+        _scheduler.remove_job(job_id)
+        logger.info(f'🗑 Отменено уведомление об отмене {job_id}')
+    except Exception as e:
+        # JobNotFound — нормально (уведомление не было запланировано)
+        logger.debug(f'Job {job_id} не найден: {e}')
 
 def send_cancellation_notification(week_start, cancelled_by_telegram_id: int):
     training = AirsoftTraining.objects.filter(week_start=week_start).first()
@@ -314,6 +329,9 @@ def send_booking_open_notification():
 
 def start_scheduler():
     global _scheduler
+    if _scheduler is not None:
+        logger.warning('⚠️ Планировщик уже запущен — повторный запуск пропущен')
+        return _scheduler
     _scheduler = BackgroundScheduler()
     _scheduler.add_jobstore(DjangoJobStore(), 'default')
 

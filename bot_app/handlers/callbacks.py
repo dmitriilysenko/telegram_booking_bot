@@ -27,8 +27,10 @@ from bot_app.services.airsoft import format_airsoft_text
 from bot_app.services.schedule import get_current_week_start
 from bot_app.services.booking import check_booking_limits
 from .commands import book_command, get_user_from_message
-from bot_app.scheduler import schedule_cancellation_notification
-
+from bot_app.scheduler import (
+    schedule_cancellation_notification,
+    cancel_scheduled_cancellation,
+)
 
 def parse_booking_callback_data(data: str):
     """Парсит callback_data кнопки записи: 'book_YYYYMMDD_HHMM' -> (date, time)"""
@@ -462,7 +464,7 @@ def airsoft_callback(call: CallbackQuery):
     )
 
 # ============================================================
-# Airsoft: участник подтверждает/отказывается
+# Airsoft: участник или тренер подтверждает/отказывается
 # ============================================================
 @bot.callback_query_handler(func=lambda call: call.data in ('airsoft_yes', 'airsoft_no'))
 def airsoft_confirm(call: CallbackQuery):
@@ -470,75 +472,42 @@ def airsoft_confirm(call: CallbackQuery):
     user = get_user_from_callback(call)
     if not user:
         return
-    if user.is_trainer:
-        bot.edit_message_text(
-            format_airsoft_text()[0],   # ← без user
-            chat_id=call.message.chat.id,
-            message_id=call.message.message_id,
-            reply_markup=get_airsoft_trainer_keyboard(),
-            parse_mode='Markdown',
-        )
-        return
+
     confirmed = call.data == 'airsoft_yes'
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
+
+    # 1. Любой (тренер или участник) отмечает своё участие
     AirsoftConfirmation.objects.update_or_create(
         user=user, week_start=week_start,
         defaults={'confirmed': confirmed},
     )
-    text, has_upcoming = format_airsoft_text()   # ← без user
-    keyboard = (
-        get_airsoft_member_keyboard() if has_upcoming
-        else InlineKeyboardMarkup().add(
-            InlineKeyboardButton('🏠 Главное меню', callback_data='nav_main'),
-        )
-    )
-    bot.edit_message_text(
-        text,
-        chat_id=call.message.chat.id,
-        message_id=call.message.message_id,
-        reply_markup=keyboard,
-        parse_mode='Markdown',
-    )
 
-# ============================================================
-# Airsoft: тренер подтверждает/отменяет
-# ============================================================
-@bot.callback_query_handler(func=lambda call: call.data.startswith('trainer_'))
-def trainer_airsoft(call: CallbackQuery):
-    bot.answer_callback_query(call.id)
-    user = get_user_from_callback(call)
-    if not user or not user.is_trainer:
-        return
+    # 2. Если тренер — дополнительно меняет статус тренировки
+    if user.is_trainer:
+        training, _ = AirsoftTraining.objects.get_or_create(week_start=week_start)
+        if confirmed:
+            training.status = 'confirmed'
+            training.cancelled_by = None
+            training.cancelled_at = None
+            cancel_scheduled_cancellation(week_start)
+        else:
+            training.status = 'cancelled'
+            training.cancelled_by = user
+            training.cancelled_at = timezone.now()
+            schedule_cancellation_notification(week_start, user.telegram_id)
+        training.save(update_fields=(
+            'status', 'cancelled_by', 'cancelled_at', 'updated_at',
+        ))
 
-    _, intent = call.data.split('_')   # trainer_yes / trainer_no
-    today = timezone.localdate()
-    week_start = today - timedelta(days=today.weekday())
-
-    training, _ = AirsoftTraining.objects.get_or_create(week_start=week_start)
-    if intent == 'yes':
-        training.status = 'confirmed'
-        training.cancelled_by = None
-        training.cancelled_at = None
+    # 3. Обновляем сообщение
+    text, has_upcoming = format_airsoft_text()
+    if has_upcoming:
+        keyboard = get_airsoft_member_keyboard()
     else:
-        training.status = 'cancelled'
-        training.cancelled_by = user
-        training.cancelled_at = timezone.now()
-    training.save(update_fields=('status', 'cancelled_by', 'cancelled_at', 'updated_at'))
-
-    if intent == 'no':
-        schedule_cancellation_notification(week_start, user.telegram_id)
-
-    # Передаем training явно, чтобы текст обновился сразу
-    text, has_upcoming = format_airsoft_text(training=training)   # ← без user
-
-    keyboard = (
-        get_airsoft_trainer_keyboard() if has_upcoming
-        else InlineKeyboardMarkup().add(
+        keyboard = InlineKeyboardMarkup().add(
             InlineKeyboardButton('🏠 Главное меню', callback_data='nav_main'),
         )
-    )
-
     try:
         bot.edit_message_text(
             text,
@@ -549,4 +518,4 @@ def trainer_airsoft(call: CallbackQuery):
         )
     except ApiTelegramException as e:
         if 'message is not modified' not in str(e):
-            logger.error(f'Ошибка edit_message_text в trainer_airsoft: {e}')
+            logger.error(f'Ошибка edit_message_text в airsoft_confirm: {e}')
