@@ -21,9 +21,11 @@ from bot_app.config import (
 )
 from bot_app.keyboards import (
     get_navigation_keyboard, get_airsoft_member_keyboard,
-    get_registration_keyboard, get_registration_text, get_return_keyboard)
+    get_registration_keyboard, get_registration_text, get_return_keyboard
+)
 from bot_app.services.airsoft import format_airsoft_text
-from bot_app.services.schedule import get_current_week_start
+from bot_app.services.schedule import get_current_week_start, get_week_range, \
+    get_slots_for_week
 from bot_app.services.booking import check_booking_limits
 from .commands import book_command, get_user_from_message
 from bot_app.scheduler import (
@@ -217,6 +219,7 @@ def cancel_booking_callback(call: CallbackQuery):
         booking.is_active = False
         booking.save()
         logger.info(f'Отменена запись: {booking}')
+        _notify_admins_cancellation(booking.user, booking.date, booking.time)
         keyboard = InlineKeyboardMarkup(row_width=2)
         keyboard.add(
             InlineKeyboardButton('📋 Мои записи', callback_data='nav_my_bookings'),
@@ -305,6 +308,7 @@ def confirm_cancel_callback(call: CallbackQuery):
         return
     booking.is_active = False
     booking.save()
+    _notify_admins_cancellation(user, dt, time_obj)
     logger.info(f'Отменена запись: {booking}')
     keyboard = InlineKeyboardMarkup(row_width=2)
     keyboard.add(
@@ -514,3 +518,285 @@ def airsoft_confirm(call: CallbackQuery):
     except ApiTelegramException as e:
         if 'message is not modified' not in str(e):
             logger.error(f'Ошибка edit_message_text в airsoft_confirm: {e}')
+
+
+def _notify_admins_cancellation(user, dt, t):
+    """Уведомление админам (в личку) об отмене записи."""
+    day_name = WEEKDAY_NAMES[dt.weekday()]
+    text = (
+        f'❌ *Запись отменена*\n\n'
+        f'👤 {user.display_name or user.first_name} '
+        f'(@{user.username or "—"})\n'
+        f'📅 {day_name} {dt.strftime("%d.%m")}\n'
+        f'⏰ {t.strftime("%H:%M")}'
+    )
+    for staff in User.objects.filter(is_staff=True):
+        try:
+            bot.send_message(staff.telegram_id, text, parse_mode='Markdown')
+        except Exception as e:
+            logger.error(f'Уведомление админу {staff.telegram_id}: {e}')
+
+# ============================================================
+# ПЕРЕНОС ЗАПИСИ
+# ============================================================
+
+@bot.callback_query_handler(func=lambda call: call.data == 'reschedule_booking')
+def reschedule_booking_callback(call: CallbackQuery):
+    """Начинает перенос: выбор записи (если несколько) или сразу слоты."""
+    bot.answer_callback_query(call.id)
+    user = get_user_from_callback(call)
+    if not user:
+        return
+
+    week_start = get_current_week_start()
+    bookings = Booking.objects.filter(
+        user=user, is_active=True,
+        date__gte=week_start,
+    ).order_by('date', 'time')
+
+    if not bookings:
+        bot.edit_message_text(
+            '📭 У тебя нет активных записей на текущую неделю.',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+        )
+        return
+
+    if len(bookings) == 1:
+        booking = bookings.first()
+        slot_dt = timezone.make_aware(datetime.combine(booking.date, booking.time))
+        now = timezone.localtime(timezone.now())
+        if slot_dt - now < timedelta(minutes=30):
+            bot.edit_message_text(
+                '❌ Нельзя перенести запись менее чем за 30 минут до начала.',
+                chat_id=call.message.chat.id,
+                message_id=call.message.message_id,
+                reply_markup=get_return_keyboard(),
+            )
+            return
+        _show_reschedule_slots(call, booking)
+        return
+
+    keyboard = InlineKeyboardMarkup(row_width=1)
+    for booking in bookings:
+        date_str = booking.date.strftime('%Y%m%d')
+        time_str = booking.time.strftime('%H%M')
+        day_name = WEEKDAY_NAMES_SHORT[booking.date.weekday()]
+        button_text = (
+            f'{day_name} {booking.date.strftime("%d.%m")} '
+            f'{booking.time.strftime("%H:%M")}'
+        )
+        keyboard.add(InlineKeyboardButton(
+            button_text, callback_data=f'reschedule_{date_str}_{time_str}',
+        ))
+    keyboard.add(InlineKeyboardButton('❌ Отмена', callback_data='cancel_cancel'))
+    bot.edit_message_text(
+        'Выбери запись для переноса:',
+        chat_id=call.message.chat.id,
+        message_id=call.message.message_id,
+        reply_markup=keyboard,
+    )
+
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith('reschedule_') and not call.data.startswith('reschedule_to_'))
+def select_booking_for_reschedule(call: CallbackQuery):
+    """Выбор конкретной записи (reschedule_YYYYMMDD_HHMM)."""
+    bot.answer_callback_query(call.id)
+    user = get_user_from_callback(call)
+    if not user:
+        return
+
+    try:
+        _, date_str, time_str = call.data.split('_')
+        dt = datetime.strptime(date_str, '%Y%m%d').date()
+        t = datetime.strptime(time_str, '%H%M').time()
+    except (ValueError, IndexError):
+        bot.send_message(call.message.chat.id, '❌ Ошибка! Попробуй снова.')
+        return
+
+    booking = Booking.objects.filter(
+        user=user, date=dt, time=t, is_active=True,
+    ).first()
+    if not booking:
+        bot.edit_message_text(
+            '❌ Запись не найдена.',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+        )
+        return
+
+    slot_dt = timezone.make_aware(datetime.combine(dt, t))
+    now = timezone.localtime(timezone.now())
+    if slot_dt - now < timedelta(minutes=30):
+        bot.edit_message_text(
+            '❌ Нельзя перенести запись менее чем за 30 минут до начала.',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+        )
+        return
+
+    _show_reschedule_slots(call, booking)
+
+
+def _show_reschedule_slots(call: CallbackQuery, old_booking: Booking):
+    """Показывает доступные слоты для переноса (кроме текущего)."""
+    week_start = get_current_week_start()
+    week_range = get_week_range(week_start)
+    slots = get_slots_for_week(week_start, show_past=False)
+    available = [
+        s for s in slots
+        if s['is_available']
+        and not (s['date'] == old_booking.date and s['time'] == old_booking.time)
+    ]
+
+    if not available:
+        bot.edit_message_text(
+            f'😞 На неделе {week_range} нет свободных слотов для переноса.',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+        )
+        return
+
+    old_date_str = old_booking.date.strftime('%Y%m%d')
+    old_time_str = old_booking.time.strftime('%H%M')
+    keyboard = InlineKeyboardMarkup(row_width=1)
+    for slot in available:
+        date_str = slot['date'].strftime('%Y%m%d')
+        time_str = slot['time'].strftime('%H%M')
+        callback_data = f'reschedule_to_{old_date_str}_{old_time_str}_{date_str}_{time_str}'
+        places_word = 'место' if slot['free_slots'] == 1 else 'места'
+        button_text = (
+            f"{slot['day_name_short']} {slot['time'].strftime('%H:%M')} "
+            f"({slot['free_slots']} {places_word})"
+        )
+        keyboard.add(InlineKeyboardButton(button_text, callback_data=callback_data))
+    keyboard.add(InlineKeyboardButton('❌ Отмена', callback_data='cancel_cancel'))
+
+    bot.edit_message_text(
+        f'Куда перенести запись с {old_booking.date.strftime("%d.%m")} '
+        f'{old_booking.time.strftime("%H:%M")}?',
+        chat_id=call.message.chat.id,
+        message_id=call.message.message_id,
+        reply_markup=keyboard,
+    )
+
+
+@bot.callback_query_handler(func=lambda call: call.data.startswith('reschedule_to_'))
+def confirm_reschedule_callback(call: CallbackQuery):
+    """Переносит запись: проверки → гасим старую → создаём новую."""
+    bot.answer_callback_query(call.id)
+    user = get_user_from_callback(call)
+    if not user:
+        return
+
+    try:
+        _, _, old_date_str, old_time_str, new_date_str, new_time_str = call.data.split('_')
+        old_dt = datetime.strptime(old_date_str, '%Y%m%d').date()
+        old_t = datetime.strptime(old_time_str, '%H%M').time()
+        new_dt = datetime.strptime(new_date_str, '%Y%m%d').date()
+        new_t = datetime.strptime(new_time_str, '%H%M').time()
+    except (ValueError, IndexError):
+        bot.answer_callback_query(call.id, '❌ Ошибка! Попробуй снова.')
+        return
+
+    old_booking = Booking.objects.filter(
+        user=user, date=old_dt, time=old_t, is_active=True,
+    ).first()
+    if not old_booking:
+        bot.edit_message_text(
+            '❌ Запись не найдена или уже отменена.',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+        )
+        return
+
+    old_slot_dt = timezone.make_aware(datetime.combine(old_dt, old_t))
+    now = timezone.localtime(timezone.now())
+    if old_slot_dt - now < timedelta(minutes=30):
+        bot.edit_message_text(
+            '❌ Нельзя перенести запись менее чем за 30 минут до начала.',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+        )
+        return
+
+    day = new_dt.weekday()
+    if not is_valid_slot(day, new_t):
+        bot.edit_message_text(
+            f'❌ Слот {WEEKDAY_NAMES[day]} {new_t.strftime("%H:%M")} не существует!',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+        )
+        return
+
+    new_slot_dt = timezone.make_aware(datetime.combine(new_dt, new_t))
+    if new_slot_dt <= now:
+        bot.edit_message_text(
+            '❌ Новый слот уже прошёл.',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+        )
+        return
+
+    booked_count = Booking.objects.filter(
+        date=new_dt, time=new_t, is_active=True,
+    ).count()
+    if booked_count >= MAX_PEOPLE_PER_SLOT:
+        bot.edit_message_text(
+            '😞 На новом слоте мест больше нет.',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+        )
+        return
+
+    old_booking.is_active = False
+    old_booking.save(update_fields=('is_active',))
+
+    is_allowed, limit_message = check_booking_limits(user, new_dt)
+    if not is_allowed:
+        old_booking.is_active = True
+        old_booking.save(update_fields=('is_active',))
+        bot.edit_message_text(
+            limit_message,
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+            parse_mode='Markdown',
+        )
+        return
+
+    try:
+        Booking.objects.create(
+            user=user, date=new_dt, time=new_t, is_active=True,
+        )
+        logger.info(
+            f'Перенос: {user} {old_dt} {old_t} -> {new_dt} {new_t}'
+        )
+        bot.edit_message_text(
+            f'✅ Запись перенесена!\n\n'
+            f'Было: {WEEKDAY_NAMES[old_dt.weekday()]} {old_dt.strftime("%d.%m")} '
+            f'{old_t.strftime("%H:%M")}\n'
+            f'Стало: {WEEKDAY_NAMES[new_dt.weekday()]} {new_dt.strftime("%d.%m")} '
+            f'{new_t.strftime("%H:%M")}',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+        )
+    except IntegrityError:
+        old_booking.is_active = True
+        old_booking.save(update_fields=('is_active',))
+        bot.edit_message_text(
+            '❌ Ошибка при переносе. Попробуй позже.',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+        )

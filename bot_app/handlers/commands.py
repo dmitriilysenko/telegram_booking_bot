@@ -15,7 +15,7 @@ get_current_week_start, format_schedule_text
 )
 from bot_app.keyboards import (
     get_navigation_keyboard, get_registration_keyboard, get_registration_text,
-    get_return_keyboard, get_profile_keyboard
+    get_return_keyboard, get_profile_keyboard, get_booking_keyboard
 )
 
 
@@ -65,7 +65,7 @@ def start_command(message: Message):
             'Ты зарегистрирован(а). Используй кнопки ниже:'
         )
     else:
-        text = f'👋 С возвращением, {user.first_name}!'
+        text = f'👋 С возвращением, {user.display_name}!'
     bot.send_message(message.chat.id, text, reply_markup=get_navigation_keyboard())
 
 @bot.message_handler(commands=['profile'])
@@ -303,15 +303,7 @@ def my_bookings_command(message: Message):
             f"{booking.time.strftime('%H:%M')}\n"
         )
 
-    keyboard = InlineKeyboardMarkup(row_width=2)
-    keyboard.add(
-        InlineKeyboardButton("❌ Отменить запись", callback_data="cancel_booking"),
-        InlineKeyboardButton("📅 Расписание", callback_data="nav_schedule")
-    )
-    keyboard.add(
-        InlineKeyboardButton("🏠 Главное меню", callback_data="nav_main")
-    )
-
+    keyboard = get_booking_keyboard()
     bot.send_message(
         message.chat.id,
         text,

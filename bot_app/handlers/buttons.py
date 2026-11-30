@@ -39,3 +39,9 @@ def cancel(callback_data='cancel_book') -> InlineKeyboardButton:
 
 def profile_edit_name(callback_data='profile_edit_name') -> InlineKeyboardButton:
     return edit_name(callback_data)   # алиас, если нужно другое имя
+
+def cancel_booking(callback_data='cancel_booking') -> InlineKeyboardButton:
+    return InlineKeyboardButton("❌ Отменить запись", callback_data=callback_data)
+
+def reschedule_booking(callback_data='reschedule_booking') -> InlineKeyboardButton:
+    return InlineKeyboardButton("🔄 Перенести запись", callback_data=callback_data)

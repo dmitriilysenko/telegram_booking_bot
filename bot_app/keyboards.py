@@ -92,3 +92,13 @@ def get_registration_text(user) -> str:
         f'Пол: {gender}\n'
         f'Airsoft: {"✅" if user.is_airsoft_member else "❌"}'
     )
+
+def get_booking_keyboard() -> InlineKeyboardMarkup:
+    keyboard = InlineKeyboardMarkup(row_width=2)
+    keyboard.add(
+        tg_buttons.cancel_booking(),
+        tg_buttons.reschedule_booking(),
+        tg_buttons.schedule(),
+        tg_buttons.profile(),
+    )
+    return keyboard
