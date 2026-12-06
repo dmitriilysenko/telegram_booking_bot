@@ -15,6 +15,12 @@ DEBUG = os.getenv('DEBUG', 'False') == 'True'
 
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
+
+CSRF_TRUSTED_ORIGINS = [
+    'http://147.45.225.34:8080',
+    'http://bot-admin.hopto.org:8080',
+]
+
 # Application definition
 
 INSTALLED_APPS = [
