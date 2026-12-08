@@ -1,7 +1,7 @@
 from django.contrib import admin
 
 from .models import (
-    User, Booking, Review, AirsoftTraining, AirsoftConfirmation,
+    User, Booking, Review, AirsoftTraining, AirsoftConfirmation, HiddenSlot
 )
 
 
@@ -92,3 +92,11 @@ class AirsoftConfirmationAdmin(admin.ModelAdmin):
     search_fields = ('user__display_name', 'user__telegram_id')
     readonly_fields = ('created_at',)
     ordering = ('-week_start', 'user')
+
+
+@admin.register(HiddenSlot)
+class HiddenSlotAdmin(admin.ModelAdmin):
+    list_display = ('id', 'date', 'day_of_week', 'time', 'reason', 'created_at')
+    list_filter = ('day_of_week', 'date')
+    search_fields = ('reason',)
+    ordering = ('-created_at',)

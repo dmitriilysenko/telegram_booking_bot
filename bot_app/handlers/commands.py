@@ -6,7 +6,7 @@ from telebot.types import (
     InlineKeyboardButton
 )
 
-from bot_app.models import User, Booking, Review
+from bot_app.models import User, Booking, Review, HiddenSlot
 from bot_app.core import bot, logger, is_admin
 from bot_app.config import WEEKDAY_NAMES, BOOKING_OPEN_HOUR
 from bot_app.services.schedule import (
@@ -360,3 +360,96 @@ def cancel_command(message: Message):
         f"{booking.time.strftime('%H:%M')} отменена.",
         reply_markup=keyboard
     )
+
+
+@bot.message_handler(commands=['hide_slot'])
+def hide_slot_command(message: Message):
+    user = get_user_from_message(message)
+    if not user or not user.is_staff:
+        bot.send_message(message.chat.id, '❌ Нет доступа')
+        return
+
+    parts = message.text.split()
+    # /hide_slot 2026-11-27 16:10 [причина]
+    # /hide_slot day 4 16:10 [причина]
+    try:
+        if parts[1] == 'day':
+            day = int(parts[2])
+            t = datetime.strptime(parts[3], '%H:%M').time()
+            reason = ' '.join(parts[4:]) if len(parts) > 4 else ''
+            obj, created = HiddenSlot.objects.get_or_create(
+                day_of_week=day, time=t,
+                defaults={'reason': reason},
+            )
+        else:
+            dt = datetime.strptime(parts[1], '%Y-%m-%d').date()
+            t = datetime.strptime(parts[2], '%H:%M').time()
+            reason = ' '.join(parts[3:]) if len(parts) > 3 else ''
+            obj, created = HiddenSlot.objects.get_or_create(
+                date=dt, time=t,
+                defaults={'reason': reason},
+            )
+    except (IndexError, ValueError):
+        bot.send_message(
+            message.chat.id,
+            'Формат:\n'
+            '`/hide_slot 2026-11-27 16:10 причина` — на дату\n'
+            '`/hide_slot day 4 16:10 причина` — каждую пятницу',
+            parse_mode='Markdown',
+        )
+        return
+
+    if created:
+        bot.send_message(message.chat.id, f'✅ Скрыт: {obj}')
+    else:
+        bot.send_message(message.chat.id, f'ℹ️ Уже скрыт: {obj}')
+
+
+@bot.message_handler(commands=['unhide_slot'])
+def unhide_slot_command(message: Message):
+    user = get_user_from_message(message)
+    if not user or not user.is_staff:
+        bot.send_message(message.chat.id, '❌ Нет доступа')
+        return
+
+    parts = message.text.split()
+    try:
+        if parts[1] == 'day':
+            day = int(parts[2])
+            t = datetime.strptime(parts[3], '%H:%M').time()
+            deleted, _ = HiddenSlot.objects.filter(
+                day_of_week=day, time=t,
+            ).delete()
+        else:
+            dt = datetime.strptime(parts[1], '%Y-%m-%d').date()
+            t = datetime.strptime(parts[2], '%H:%M').time()
+            deleted, _ = HiddenSlot.objects.filter(date=dt, time=t).delete()
+    except (IndexError, ValueError):
+        bot.send_message(message.chat.id, '❌ Неверный формат')
+        return
+
+    if deleted:
+        bot.send_message(message.chat.id, '✅ Слот снова доступен')
+    else:
+        bot.send_message(message.chat.id, 'ℹ️ Такой слот не был скрыт')
+
+
+@bot.message_handler(commands=['hidden_slots'])
+def hidden_slots_command(message: Message):
+    user = get_user_from_message(message)
+    if not user or not user.is_staff:
+        bot.send_message(message.chat.id, '❌ Нет доступа')
+        return
+
+    items = HiddenSlot.objects.all()[:50]
+    if not items:
+        bot.send_message(message.chat.id, '📭 Скрытых слотов нет')
+        return
+
+    lines = []
+    for h in items:
+        if h.date:
+            lines.append(f'• {h.date} {h.time.strftime("%H:%M")} — {h.reason or "—"}')
+        else:
+            lines.append(f'• День {h.day_of_week} {h.time.strftime("%H:%M")} — {h.reason or "—"}')
+    bot.send_message(message.chat.id, 'Скрытые слоты:\n' + '\n'.join(lines))

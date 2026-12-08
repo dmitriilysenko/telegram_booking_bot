@@ -1,11 +1,10 @@
 from datetime import date, datetime, timedelta
 from django.utils import timezone
 
-from bot_app.models import Booking
+from bot_app.models import Booking, HiddenSlot
 from bot_app.core import BOT_LINK
 from bot_app.config import (
     MAX_PEOPLE_PER_SLOT, VALID_SLOTS, WEEKDAY_NAMES, WEEKDAY_NAMES_SHORT,
-    HIDDEN_SLOTS, HIDDEN_SLOTS_BY_DAY
 )
 
 
@@ -35,6 +34,13 @@ def get_slots_for_week(week_start: date = None, show_past: bool = False) -> list
     now = timezone.localtime(timezone.now())
     result = []
 
+    hidden_by_date = set(
+        HiddenSlot.objects.filter(date__isnull=False).values_list('date', 'time')
+    )
+    hidden_by_day = set(
+        HiddenSlot.objects.filter(day_of_week__isnull=False).values_list('day_of_week', 'time')
+    )
+
     for day, time_obj in VALID_SLOTS:
         # 1. Сначала вычисляем дату интервала
         days_ahead = day - week_start.weekday()
@@ -55,8 +61,8 @@ def get_slots_for_week(week_start: date = None, show_past: bool = False) -> list
 
         # 4. Скрыт ли интервал на эту дату?
         is_hidden = (
-            (dt, time_obj) in HIDDEN_SLOTS
-            or (day, time_obj) in HIDDEN_SLOTS_BY_DAY
+            (dt, time_obj) in hidden_by_date
+            or (day, time_obj) in hidden_by_day
         )
         # 5. Скрытый интервал считаем недоступным, даже если есть места
         is_full = booked_count >= MAX_PEOPLE_PER_SLOT or is_hidden

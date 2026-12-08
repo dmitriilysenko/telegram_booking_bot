@@ -1,4 +1,6 @@
 from django.db import models
+from django.db.models import Q
+
 
 class User(models.Model):
     """Модель пользователя Telegram"""
@@ -154,3 +156,38 @@ class AirsoftConfirmation(models.Model):
     def __str__(self):
         status = '✅' if self.confirmed else '❌'
         return f'{self.user} — {self.week_start} — {status}'
+
+
+class HiddenSlot(models.Model):
+    """Скрытый слот. Может быть на конкретную дату или на день недели."""
+    date = models.DateField(
+        null=True, blank=True, verbose_name='Дата',
+        help_text='Если задано — скрыт только этот день.',
+    )
+    day_of_week = models.PositiveSmallIntegerField(
+        null=True, blank=True, verbose_name='День недели',
+        help_text='0=Пн, 1=Вт, ..., 6=Вс. Если задано — скрыт каждый этот день.',
+    )
+    time = models.TimeField(verbose_name='Время')
+    reason = models.CharField(max_length=255, blank=True, default='', verbose_name='Причина')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'Скрытый слот'
+        verbose_name_plural = 'Скрытые слоты'
+        constraints = (
+            models.UniqueConstraint(
+                fields=('date', 'day_of_week', 'time'),
+                name='unique_hidden_slot',
+            ),
+            models.CheckConstraint(
+                condition=Q(date__isnull=False, day_of_week__isnull=True) |
+                          Q(date__isnull=True, day_of_week__isnull=False),
+                name='hidden_slot_either_date_or_day',
+            ),
+        )
+
+    def __str__(self):
+        if self.date:
+            return f'{self.date} {self.time.strftime("%H:%M")} — {self.reason or "—"}'
+        return f'День {self.day_of_week} {self.time.strftime("%H:%M")} — {self.reason or "—"}'
