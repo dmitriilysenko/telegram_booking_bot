@@ -120,5 +120,5 @@ def format_schedule_text(week_start: date = None, show_past: bool = False) -> st
                 line += f' — {", ".join(slot["names"])}'
             text += line + '\n'
         text += '\n'
-    text += f'\n✏️ Записаться: {BOT_LINK}' if week_full else ''
+    text += f'\n✏️ Записаться: {BOT_LINK}' if not week_full else ''
     return text
