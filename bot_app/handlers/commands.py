@@ -252,10 +252,10 @@ def book_command(message: Message):
         time_str = slot['time'].strftime('%H%M')
         callback_data = f"book_{date_str}_{time_str}"
 
-        places_word = 'место' if slot['free_slots'] == 1 else 'места'
+        places_word = 'место' if slot['free_places'] == 1 else 'места'
         button_text = (
             f"{slot['day_name_short']} {slot['time'].strftime('%H:%M')} "
-            f"({slot['free_slots']} {places_word})"
+            f"({slot['free_places']} {places_word})"
         )
         keyboard.add(InlineKeyboardButton(button_text, callback_data=callback_data))
 

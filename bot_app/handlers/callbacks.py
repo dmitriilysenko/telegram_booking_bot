@@ -25,7 +25,7 @@ from bot_app.keyboards import (
 )
 from bot_app.services.airsoft import format_airsoft_text
 from bot_app.services.schedule import get_current_week_start, get_week_range, \
-    get_slots_for_week
+    get_slots_for_week, is_slot_hidden
 from bot_app.services.booking import check_booking_limits
 from .commands import book_command, get_user_from_message
 from bot_app.scheduler import (
@@ -103,6 +103,16 @@ def confirm_booking_callback(call: CallbackQuery):
     if not is_valid_slot(day, time_obj):
         bot.edit_message_text(
             f'❌ Интервал {WEEKDAY_NAMES[day]} {time_obj.strftime("%H:%M")} не существует!',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_navigation_keyboard(),
+        )
+        return
+
+    if is_slot_hidden(dt, time_obj):
+        bot.edit_message_text(
+            f'❌ Слот {WEEKDAY_NAMES[day]} {time_obj.strftime("%H:%M")} '
+            f'больше недоступен для записи.',
             chat_id=call.message.chat.id,
             message_id=call.message.message_id,
             reply_markup=get_navigation_keyboard(),
@@ -668,10 +678,10 @@ def _show_reschedule_slots(call: CallbackQuery, old_booking: Booking):
         date_str = slot['date'].strftime('%Y%m%d')
         time_str = slot['time'].strftime('%H%M')
         callback_data = f'reschedule_to_{old_date_str}_{old_time_str}_{date_str}_{time_str}'
-        places_word = 'место' if slot['free_slots'] == 1 else 'места'
+        places_word = 'место' if slot['free_places'] == 1 else 'места'
         button_text = (
             f"{slot['day_name_short']} {slot['time'].strftime('%H:%M')} "
-            f"({slot['free_slots']} {places_word})"
+            f"({slot['free_places']} {places_word})"
         )
         keyboard.add(InlineKeyboardButton(button_text, callback_data=callback_data))
     keyboard.add(InlineKeyboardButton('❌ Отмена', callback_data='cancel_cancel'))
@@ -730,6 +740,16 @@ def confirm_reschedule_callback(call: CallbackQuery):
     if not is_valid_slot(day, new_t):
         bot.edit_message_text(
             f'❌ Слот {WEEKDAY_NAMES[day]} {new_t.strftime("%H:%M")} не существует!',
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            reply_markup=get_return_keyboard(),
+        )
+        return
+
+    if is_slot_hidden(new_dt, new_t):
+        bot.edit_message_text(
+            f'❌ Слот {WEEKDAY_NAMES[day]} {new_t.strftime("%H:%M")} '
+            f'больше недоступен для переноса.',
             chat_id=call.message.chat.id,
             message_id=call.message.message_id,
             reply_markup=get_return_keyboard(),

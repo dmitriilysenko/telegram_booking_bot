@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from django.db.models import Q
 from django.utils import timezone
 
 from bot_app.models import Booking, HiddenSlot
@@ -23,9 +24,17 @@ def format_slot(slot: dict) -> str:
     time_str = slot['time'].strftime('%H:%M')
     if slot['is_full']:
         return f'🔴 {time_str} — мест нет'
-    if slot['free_slots'] == 1:
+    if slot['free_places'] == 1:
         return f'🟡 {time_str} — доступно 1 место'
-    return f'🟢 {time_str} — доступно {slot["free_slots"]} места'
+    return f'🟢 {time_str} — доступно {slot["free_places"]} места'
+
+def is_slot_hidden(dt, time_obj) -> bool:
+    """Проверяет, скрыт ли слот (по дате или по дню недели)."""
+    day = dt.weekday()
+    return HiddenSlot.objects.filter(
+        Q(date=dt, time=time_obj) |
+        Q(day_of_week=day, time=time_obj)
+    ).exists()
 
 def get_slots_for_week(week_start: date = None, show_past: bool = False) -> list:
     if week_start is None:
@@ -42,31 +51,26 @@ def get_slots_for_week(week_start: date = None, show_past: bool = False) -> list
     )
 
     for day, time_obj in VALID_SLOTS:
-        # 1. Сначала вычисляем дату интервала
         days_ahead = day - week_start.weekday()
         if days_ahead < 0:
             days_ahead += 7
         dt = week_start + timedelta(days=days_ahead)
 
-        # 2. Пропускаем прошедшие (если show_past=False)
         slot_dt = timezone.make_aware(datetime.combine(dt, time_obj))
         if not show_past and slot_dt <= now:
             continue
 
-        # 3. Считаем записи
+        # Скрытый слот — вообще не показываем
+        if (dt, time_obj) in hidden_by_date or (day, time_obj) in hidden_by_day:
+            continue
+
         bookings = Booking.objects.filter(
             date=dt, time=time_obj, is_active=True
         ).select_related('user')
         booked_count = bookings.count()
 
-        # 4. Скрыт ли интервал на эту дату?
-        is_hidden = (
-            (dt, time_obj) in hidden_by_date
-            or (day, time_obj) in hidden_by_day
-        )
-        # 5. Скрытый интервал считаем недоступным, даже если есть места
-        is_full = booked_count >= MAX_PEOPLE_PER_SLOT or is_hidden
-        free_slots = 0 if is_hidden else (MAX_PEOPLE_PER_SLOT - booked_count)
+        is_full = booked_count >= MAX_PEOPLE_PER_SLOT
+        free_places = MAX_PEOPLE_PER_SLOT - booked_count
 
         result.append({
             'date': dt,
@@ -76,10 +80,9 @@ def get_slots_for_week(week_start: date = None, show_past: bool = False) -> list
             'day_name_short': WEEKDAY_NAMES_SHORT[day],
             'booked_count': booked_count,
             'max_people': MAX_PEOPLE_PER_SLOT,
-            'free_slots': free_slots,
+            'free_places': free_places,
             'is_full': is_full,
             'is_available': not is_full,
-            'is_hidden': is_hidden,   # опционально, для UI
             'names': [b.user.display_name or b.user.first_name for b in bookings],
         })
 
@@ -116,5 +119,5 @@ def format_schedule_text(week_start: date = None, show_past: bool = False) -> st
                 line += f' — {", ".join(slot["names"])}'
             text += line + '\n'
         text += '\n'
-    text += f'\n✏️ Записаться: {BOT_LINK}'
+    text += f'\n✏️ Записаться: {BOT_LINK}' if slots else ''
     return text
