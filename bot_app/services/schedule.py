@@ -105,6 +105,7 @@ def format_schedule_text(week_start: date = None, show_past: bool = False) -> st
             f'📅 *Расписание на неделю {week_range}*\n\n'
             f'На этой неделе больше нет доступных интервалов.'
         )
+    week_full = all(s['is_full'] for s in slots)
 
     grouped = {}
     for slot in slots:
@@ -119,5 +120,5 @@ def format_schedule_text(week_start: date = None, show_past: bool = False) -> st
                 line += f' — {", ".join(slot["names"])}'
             text += line + '\n'
         text += '\n'
-    text += f'\n✏️ Записаться: {BOT_LINK}' if slots else ''
+    text += f'\n✏️ Записаться: {BOT_LINK}' if week_full else ''
     return text

@@ -148,6 +148,7 @@ def schedule_command(message: Message):
         keyboard = get_return_keyboard()
         bot.send_message(message.chat.id, text, reply_markup=keyboard)
         return
+    week_full = all(s['is_full'] for s in slots)
 
     text = format_schedule_text(week_start=week_start, show_past=False)
 
@@ -161,7 +162,7 @@ def schedule_command(message: Message):
     if now < monday_open:
         text += f"\n⏳ Запись откроется в *понедельник в {BOOKING_OPEN_HOUR}:00*"
     else:
-        text += "\n✅ Запись открыта!"
+        text += "\n✅ Запись открыта!" if week_full else ''
 
     keyboard = InlineKeyboardMarkup(row_width=2)
     keyboard.add(
