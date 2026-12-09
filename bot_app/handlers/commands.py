@@ -162,7 +162,7 @@ def schedule_command(message: Message):
     if now < monday_open:
         text += f"\n⏳ Запись откроется в *понедельник в {BOOKING_OPEN_HOUR}:00*"
     else:
-        text += "\n✅ Запись открыта!" if not week_full else ''
+        text += "\n✅ Запись открыта!" if not week_full else 'Мест больше нет...'
 
     keyboard = InlineKeyboardMarkup(row_width=2)
     keyboard.add(

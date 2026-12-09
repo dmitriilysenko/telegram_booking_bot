@@ -16,13 +16,6 @@ VALID_SLOTS = [
     for time_obj in times
 ]
 
-HIDDEN_SLOTS = [
-    (date(2026, 11, 14), time(16, 10)),   # только 14.11
-]
-HIDDEN_SLOTS_BY_DAY = [
-    (4, time(16, 10)),  # каждая пятница, 16:10 (PCP-винтовки)
-]
-
 WEEKDAY_NAMES = {
     MONDAY: 'Понедельник',
     TUESDAY: 'Вторник',
@@ -43,6 +36,10 @@ WEEKDAY_NAMES_SHORT = {
     SUNDAY: 'Вс',
 }
 BOOKING_OPEN_HOUR = 9
+
+PREDETERMINED_SLOTS = [
+    (230747082, 4, time(11, 45))
+]
 
 
 def is_valid_slot(day: int, time_obj: time) -> bool:

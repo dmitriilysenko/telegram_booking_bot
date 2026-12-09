@@ -32,6 +32,7 @@ from .services.schedule import (
     get_current_week_start, get_week_range,
 )
 from .services.airsoft import get_training_dt
+from bot_app.services.booking import reserve_predetermined_slots
 
 
 _scheduler = None
@@ -148,6 +149,16 @@ def check_upcoming_slots_and_remind():
 # ============================================================
 # РАСПИСАНИЕ (винтовки)
 # ============================================================
+def open_booking_week():
+    """Пн 09:00: резервирует предзаписи, затем уведомляет об открытии."""
+    try:
+        reserve_predetermined_slots()
+    except Exception as e:
+        logger.error(f'❌ Резервирование предзаписей: {e}')
+    try:
+        send_booking_open_notification()
+    except Exception as e:
+        logger.error(f'❌ Уведомление об открытии: {e}')
 
 def send_daily_schedule():
     """17:30 — расписание в группу (только Пн–Пт)."""
@@ -379,9 +390,9 @@ def start_scheduler():
 
     # Уведомление об открытии записи — Пн 09:00
     _scheduler.add_job(
-        send_booking_open_notification,
+        open_booking_week,
         trigger=CronTrigger(day_of_week='mon', hour=BOOKING_OPEN_HOUR, minute=0),
-        id='booking_open_notification',
+        id='open_booking_week',
         replace_existing=True,
     )
 

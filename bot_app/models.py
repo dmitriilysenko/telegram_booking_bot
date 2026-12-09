@@ -82,6 +82,11 @@ class Review(models.Model):
         related_name='reviews', verbose_name='Пользователь',
     )
     text = models.TextField(verbose_name='Отзыв')
+    image = models.ImageField(
+        upload_to='reviews/%Y/%m/',
+        null=True, blank=True,
+        verbose_name='Картинка',
+    )
     decision = models.TextField(verbose_name='Решение', blank=True, default='',)
     is_active = models.BooleanField(default=True, verbose_name="Активен")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='Дата')

@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.utils.html import format_html
 
 from .models import (
     User, Booking, Review, AirsoftTraining, AirsoftConfirmation, HiddenSlot
@@ -58,23 +59,39 @@ class BookingAdmin(admin.ModelAdmin):
 
 @admin.register(Review)
 class ReviewAdmin(admin.ModelAdmin):
-    list_display = ('id', 'user', 'text', 'decision', 'is_active', 'created_date')
+    list_display = (
+        'id', 'user', 'text', 'decision', 'is_active',
+        'image_preview', 'created_date',
+    )
     list_filter = ('is_active', 'created_at')
     search_fields = ('user__display_name', 'text', 'decision')
     list_editable = ('is_active',)
-    readonly_fields = ('created_at',)
+    readonly_fields = ('created_at', 'image_preview')
     ordering = ('-is_active', '-created_at')
     fieldsets = (
         ('Отзыв', {
-            'fields': ('user', 'text', 'created_at'),
+            'fields': ('user', 'text', 'image', 'image_preview', 'created_at'),
         }),
         ('Модерация', {
             'fields': ('decision', 'is_active'),
         }),
     )
+
     @admin.display(description='Дата', ordering='created_at')
     def created_date(self, obj):
         return obj.created_at.strftime('%d.%m.%Y')
+
+    @admin.display(description='Картинка')
+    def image_preview(self, obj):
+        if obj.image:
+            return format_html(
+                '<a href="{}" target="_blank">'
+                '<img src="{}" style="max-height: 150px; max-width: 200px;" />'
+                '</a>',
+                obj.image.url,
+                obj.image.url,
+            )
+        return '—'
 
 
 @admin.register(AirsoftTraining)

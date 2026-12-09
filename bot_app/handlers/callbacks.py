@@ -8,6 +8,7 @@ from telebot.types import (
     CallbackQuery,
 )
 from django.utils import timezone
+from django.core.files.base import ContentFile
 
 from bot_app.models import (
     Booking, User, Review, AirsoftConfirmation, AirsoftTraining
@@ -350,22 +351,56 @@ def save_review(message):
     user = get_user_from_message(message)
     if not user:
         return
-    text = message.text.strip()
-    if not text:
+
+    # 1. Текст: message.text (обычное) или message.caption (фото/видео/документ)
+    text = (message.text or message.caption or '').strip()
+
+    # 2. Картинка: photo (сжатое) или document (как файл)
+    image_file = None
+    if message.photo:
+        file_id = message.photo[-1].file_id          # последний — самый большой
+    elif message.document and message.document.mime_type.startswith('image/'):
+        file_id = message.document.file_id
+    else:
+        file_id = None
+
+    if file_id:
+        try:
+            file_info = bot.get_file(file_id)
+            downloaded = bot.download_file(file_info.file_path)
+            # имя: file_id + расширение из file_path (или .jpg по умолчанию)
+            ext = file_info.file_path.rsplit('.', 1)[-1] if '.' in file_info.file_path else 'jpg'
+            image_file = ContentFile(downloaded, name=f'{file_id}.{ext}')
+        except Exception as e:
+            logger.error(f'Не удалось скачать картинку из отзыва: {e}')
+            image_file = None   # текст сохраним, картинку — нет
+
+    # 3. Если ни текста, ни картинки — не сохраняем
+    if not text and not image_file:
         bot.send_message(message.chat.id, '❌ Отзыв не может быть пустым')
         return
-    review = Review.objects.create(user=user, text=text)
+
+    # 4. Сохраняем
+    review = Review.objects.create(
+        user=user,
+        text=text or '(без текста)',
+        image=image_file,
+    )
     bot.send_message(message.chat.id, '✅ Спасибо за отзыв!')
 
+    # 5. Уведомление админам
     admin_text = (
         f'📝 *Новый отзыв*\n\n'
         f'👤 {user.display_name} (@{user.username or "—"})\n'
-        f'🕐 {review.created_at:%d.%m.%Y %H:%M}\n\n'
+        f'🕐 {review.created_at:%d.%m.%Y %H:%M}\n'
+        f'🖼 Картинка: {"✅" if review.image else "❌"}\n\n'
         f'{text}'
     )
     for staff in User.objects.filter(is_staff=True):
         try:
-            bot.send_message(staff.telegram_id, admin_text)
+            bot.send_message(staff.telegram_id, admin_text, parse_mode='Markdown')
+            if review.image:
+                bot.send_photo(staff.telegram_id, review.image)
         except Exception as e:
             logger.error(f'❌ Уведомление админу {staff.telegram_id}: {e}')
 

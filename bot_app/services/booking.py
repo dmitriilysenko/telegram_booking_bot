@@ -1,7 +1,11 @@
 from datetime import date, time, datetime, timedelta
 from django.utils import timezone
-from bot_app.models import Booking
-from bot_app.config import WEEKDAY_NAMES, BOOKING_OPEN_HOUR
+
+from bot_app.models import Booking, User
+from bot_app.config import (
+    WEEKDAY_NAMES, BOOKING_OPEN_HOUR,
+    PREDETERMINED_SLOTS, MAX_PEOPLE_PER_SLOT
+)
 from .schedule import get_current_week_start
 from .schedule import format_schedule_text
 from bot_app.core import logger, GROUP_CHAT_ID, bot
@@ -107,3 +111,69 @@ def send_group_notification(user, dt: date, time_obj):
         bot.send_message(GROUP_CHAT_ID, schedule_text, parse_mode="Markdown")
     except Exception as e:
         logger.error(f"❌ Ошибка отправки расписания: {e}")
+
+
+def reserve_predetermined_slots() -> int:
+    """
+    Создаёт предварительные записи на текущую неделю.
+    Вызывается при открытии записи (пн в BOOKING_OPEN_HOUR).
+    Возвращает количество созданных записей.
+    """
+    today = timezone.localdate()
+    week_start = today - timedelta(days=today.weekday())
+    created = 0
+    skipped = 0
+
+    for telegram_id, day, t in PREDETERMINED_SLOTS:
+        # 1. Вычисляем дату слота на текущей неделе
+        days_ahead = day - week_start.weekday()
+        if days_ahead < 0:
+            days_ahead += 7
+        dt = week_start + timedelta(days=days_ahead)
+
+        # 2. Находим пользователя
+        user = User.objects.filter(telegram_id=telegram_id).first()
+        if not user:
+            logger.warning(
+                f'⚠️ PREDETERMINED: пользователь {telegram_id} не найден'
+            )
+            skipped += 1
+            continue
+
+        # 3. Идемпотентность: если запись уже есть — не дублируем
+        exists = Booking.objects.filter(
+            user=user, date=dt, time=t, is_active=True,
+        ).exists()
+        if exists:
+            logger.info(
+                f'ℹ️ PREDETERMINED: у {user} уже есть запись на {dt} {t}'
+            )
+            skipped += 1
+            continue
+
+        # 4. Проверка: есть места (не переполнить слот)
+        booked_count = Booking.objects.filter(
+            date=dt, time=t, is_active=True,
+        ).count()
+        if booked_count >= MAX_PEOPLE_PER_SLOT:
+            logger.warning(
+                f'⚠️ PREDETERMINED: слот {dt} {t} заполнен, {user} не записан'
+            )
+            skipped += 1
+            continue
+
+        # 5. Создаём запись
+        try:
+            Booking.objects.create(
+                user=user, date=dt, time=t, is_active=True,
+            )
+            created += 1
+            logger.info(f'✅ PREDETERMINED: {user} -> {dt} {t}')
+        except Exception as e:
+            logger.error(f'❌ PREDETERMINED: ошибка для {user} {dt} {t}: {e}')
+            skipped += 1
+
+    logger.info(
+        f'📋 PREDETERMINED: создано {created}, пропущено {skipped}'
+    )
+    return created
