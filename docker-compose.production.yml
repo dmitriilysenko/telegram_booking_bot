@@ -46,6 +46,8 @@ services:
       db:
         condition: service_healthy
     command: python manage.py runbot
+    volumes:
+      - media:/app/media
 
   gateway:
     image: nginx:1.25.4-alpine
