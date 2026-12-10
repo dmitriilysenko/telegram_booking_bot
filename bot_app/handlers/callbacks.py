@@ -22,8 +22,10 @@ from bot_app.config import (
 )
 from bot_app.keyboards import (
     get_navigation_keyboard, get_airsoft_member_keyboard,
-    get_registration_keyboard, get_registration_text, get_return_keyboard
+    get_registration_keyboard, get_registration_text, get_return_keyboard,
+    get_cancel_booking_keyboard
 )
+from bot_app.notifications import _notify_group_cancellation, _notify_admins_cancellation
 from bot_app.services.airsoft import format_airsoft_text
 from bot_app.services.schedule import get_current_week_start, get_week_range, \
     get_slots_for_week, is_slot_hidden
@@ -173,12 +175,7 @@ def confirm_booking_callback(call: CallbackQuery):
     try:
         Booking.objects.create(user=user, date=dt, time=time_obj, is_active=True)
         logger.info(f'Создана запись: {user} -> {dt} {time_obj}')
-        keyboard = InlineKeyboardMarkup(row_width=2)
-        keyboard.add(
-            InlineKeyboardButton('📋 Мои записи', callback_data='nav_my_bookings'),
-            InlineKeyboardButton('📅 Расписание', callback_data='nav_schedule'),
-        )
-        keyboard.add(InlineKeyboardButton("🏠 Главное меню", callback_data="nav_main"))
+        keyboard = get_cancel_booking_keyboard()
         verb = 'записался' if user.gender == 'M' else 'записалась'
         bot.edit_message_text(
             f'✅ Ты {verb}!\n\n'
@@ -231,12 +228,8 @@ def cancel_booking_callback(call: CallbackQuery):
         booking.save()
         logger.info(f'Отменена запись: {booking}')
         _notify_admins_cancellation(booking.user, booking.date, booking.time)
-        keyboard = InlineKeyboardMarkup(row_width=2)
-        keyboard.add(
-            InlineKeyboardButton('📋 Мои записи', callback_data='nav_my_bookings'),
-            InlineKeyboardButton('📅 Расписание', callback_data='nav_schedule'),
-        )
-        keyboard.add(InlineKeyboardButton("🏠 Главное меню", callback_data="nav_main"))
+        _notify_group_cancellation(booking.date, booking.time)
+        keyboard = get_cancel_booking_keyboard()
         bot.edit_message_text(
             f'❌ Запись на {booking.date.strftime("%d.%m")} '
             f'{booking.time.strftime("%H:%M")} отменена.',
@@ -320,13 +313,9 @@ def confirm_cancel_callback(call: CallbackQuery):
     booking.is_active = False
     booking.save()
     _notify_admins_cancellation(user, dt, time_obj)
+    _notify_group_cancellation(booking.date, booking.time)
     logger.info(f'Отменена запись: {booking}')
-    keyboard = InlineKeyboardMarkup(row_width=2)
-    keyboard.add(
-        InlineKeyboardButton('📋 Мои записи', callback_data='nav_my_bookings'),
-        InlineKeyboardButton('📅 Расписание', callback_data='nav_schedule'),
-    )
-    keyboard.add(InlineKeyboardButton("🏠 Главное меню", callback_data="nav_main"))
+    keyboard = get_cancel_booking_keyboard()
     bot.edit_message_text(
         f'❌ Запись на {dt.strftime("%d.%m")} {time_obj.strftime("%H:%M")} отменена.',
         chat_id=call.message.chat.id,
@@ -386,8 +375,11 @@ def save_review(message):
         text=text or '(без текста)',
         image=image_file,
     )
-    bot.send_message(message.chat.id, '✅ Спасибо за отзыв!')
-
+    bot.send_message(
+        message.chat.id,
+        '✅ Спасибо за отзыв!',
+        reply_markup=get_return_keyboard(),
+    )
     # 5. Уведомление админам
     admin_text = (
         f'📝 *Новый отзыв*\n\n'
@@ -517,17 +509,18 @@ def airsoft_confirm(call: CallbackQuery):
     user = get_user_from_callback(call)
     if not user:
         return
+
     confirmed = call.data == 'airsoft_yes'
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
 
-    # 1. Любой (тренер или участник) отмечает своё участие
+    # 1. Сохраняем подтверждение
     AirsoftConfirmation.objects.update_or_create(
         user=user, week_start=week_start,
         defaults={'confirmed': confirmed},
     )
 
-    # 2. Если тренер — дополнительно меняет статус тренировки
+    # 2. Тренер — меняет статус тренировки
     if user.is_trainer:
         training, _ = AirsoftTraining.objects.get_or_create(week_start=week_start)
         if confirmed:
@@ -544,42 +537,25 @@ def airsoft_confirm(call: CallbackQuery):
             'status', 'cancelled_by', 'cancelled_at', 'updated_at',
         ))
 
-    # 3. Обновляем сообщение
-    text, has_upcoming = format_airsoft_text()
-    if has_upcoming:
-        keyboard = get_airsoft_member_keyboard()
-    else:
-        keyboard = InlineKeyboardMarkup().add(
-            InlineKeyboardButton('🏠 Главное меню', callback_data='nav_main'),
-        )
-    try:
-        bot.edit_message_text(
-            text,
-            chat_id=call.message.chat.id,
-            message_id=call.message.message_id,
-            reply_markup=keyboard,
-            parse_mode='Markdown',
-        )
-    except ApiTelegramException as e:
-        if 'message is not modified' not in str(e):
-            logger.error(f'Ошибка edit_message_text в airsoft_confirm: {e}')
-
-
-def _notify_admins_cancellation(user, dt, t):
-    """Уведомление админам (в личку) об отмене записи."""
-    day_name = WEEKDAY_NAMES[dt.weekday()]
-    text = (
-        f'❌ *Запись отменена*\n\n'
-        f'👤 {user.display_name or user.first_name} '
-        f'(@{user.username or "—"})\n'
-        f'📅 {day_name} {dt.strftime("%d.%m")}\n'
-        f'⏰ {t.strftime("%H:%M")}'
-    )
-    for staff in User.objects.filter(is_staff=True):
+    if call.message:
         try:
-            bot.send_message(staff.telegram_id, text, parse_mode='Markdown')
+            bot.delete_message(call.message.chat.id, call.message.message_id)
         except Exception as e:
-            logger.error(f'Уведомление админу {staff.telegram_id}: {e}')
+            logger.warning(f'Не удалось удалить сообщение: {e}')
+
+    # Отправляем новое (в чат сообщения, или в личку, если call.message is None)
+    chat_id = call.message.chat.id if call.message else call.from_user.id
+    verb_confirm = 'подтвердил' if user.gender == 'M' else 'подтвердила'
+    verb_denied = 'отметил' if user.gender == 'M' else 'отметила'
+    if confirmed:
+        text = f'✅ Ты {verb_confirm} участие в тренировке!'
+    else:
+        text = f'❌ Ты {verb_denied}, что не сможешь участвовать.'
+    bot.send_message(
+        chat_id,
+        text,
+        reply_markup=get_return_keyboard(),
+    )
 
 # ============================================================
 # ПЕРЕНОС ЗАПИСИ

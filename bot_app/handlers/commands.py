@@ -9,13 +9,15 @@ from telebot.types import (
 from bot_app.models import User, Booking, Review, HiddenSlot
 from bot_app.core import bot, logger, is_admin
 from bot_app.config import WEEKDAY_NAMES, BOOKING_OPEN_HOUR
+from bot_app.notifications import _notify_admins_cancellation, _notify_group_cancellation
 from bot_app.services.schedule import (
 get_week_range, get_slots_for_week,
 get_current_week_start, format_schedule_text
 )
 from bot_app.keyboards import (
     get_navigation_keyboard, get_registration_keyboard, get_registration_text,
-    get_return_keyboard, get_profile_keyboard, get_booking_keyboard
+    get_return_keyboard, get_profile_keyboard, get_booking_keyboard,
+    get_cancel_booking_keyboard
 )
 
 
@@ -116,7 +118,7 @@ def main_command(message: Message):
 /schedule — посмотреть расписание
 /book — записаться на занятие
 /my_bookings — мои записи
-/cancel — отменить последнюю запись
+/cancel — быстрая отмена последней записи
 /main — эта справка
 
 Правила записи:
@@ -341,19 +343,17 @@ def cancel_command(message: Message):
             reply_markup=kb,
         )
         return
+    dt = booking.date
+    book_time = booking.time
 
     booking.is_active = False
     booking.save()
     logger.info(f"Отменена запись: {booking}")
 
-    keyboard = InlineKeyboardMarkup(row_width=2)
-    keyboard.add(
-        InlineKeyboardButton("📋 Мои записи", callback_data="nav_my_bookings"),
-        InlineKeyboardButton("📅 Расписание", callback_data="nav_schedule")
-    )
-    keyboard.add(
-        InlineKeyboardButton("🏠 Главное меню", callback_data="nav_main")
-    )
+    _notify_admins_cancellation(user, dt, book_time)
+    _notify_group_cancellation(dt, book_time)
+
+    keyboard = get_cancel_booking_keyboard()
 
     bot.send_message(
         message.chat.id,

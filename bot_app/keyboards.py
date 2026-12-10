@@ -102,3 +102,12 @@ def get_booking_keyboard() -> InlineKeyboardMarkup:
         tg_buttons.profile(),
     )
     return keyboard
+
+def get_cancel_booking_keyboard() -> InlineKeyboardMarkup:
+    keyboard = InlineKeyboardMarkup(row_width=2)
+    keyboard.add(
+        tg_buttons.my_bookings(),
+        tg_buttons.schedule(),
+        tg_buttons.nav_main(),
+    )
+    return keyboard
