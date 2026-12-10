@@ -1,7 +1,7 @@
 from bot_app.core import GROUP_CHAT_ID, bot, logger
 from bot_app.services.schedule import format_schedule_text
-from config import WEEKDAY_NAMES
-from models import User
+from .config import WEEKDAY_NAMES
+from .models import User
 
 
 def _notify_admins_cancellation(user, dt, t):
