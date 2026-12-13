@@ -7,6 +7,7 @@ from bot_app.core import BOT_LINK
 from bot_app.config import (
     MAX_PEOPLE_PER_SLOT, VALID_SLOTS, WEEKDAY_NAMES, WEEKDAY_NAMES_SHORT,
 )
+from telebot.formatting import escape_markdown
 
 
 def get_current_week_start() -> date:
@@ -117,7 +118,8 @@ def format_schedule_text(week_start: date = None, show_past: bool = False) -> st
         for slot in day_slots:
             line = f'  {format_slot(slot)}'
             if slot['names']:
-                line += f' — {", ".join(slot["names"])}'
+                names = ', '.join(escape_markdown(n) for n in slot['names'])
+                line += f' — {names}'
             text += line + '\n'
         text += '\n'
     text += f'\n✏️ Записаться: {BOT_LINK}' if not week_full else ''

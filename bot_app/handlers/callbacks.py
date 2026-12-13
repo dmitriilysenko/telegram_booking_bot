@@ -9,6 +9,7 @@ from telebot.types import (
 )
 from django.utils import timezone
 from django.core.files.base import ContentFile
+from telebot.formatting import escape_markdown
 
 from bot_app.models import (
     Booking, User, Review, AirsoftConfirmation, AirsoftTraining
@@ -383,10 +384,10 @@ def save_review(message):
     # 5. Уведомление админам
     admin_text = (
         f'📝 *Новый отзыв*\n\n'
-        f'👤 {user.display_name} (@{user.username or "—"})\n'
+        f'👤 {escape_markdown(user.display_name)} '
         f'🕐 {review.created_at:%d.%m.%Y %H:%M}\n'
         f'🖼 Картинка: {"✅" if review.image else "❌"}\n\n'
-        f'{text}'
+        f'{escape_markdown(text)}'
     )
     for staff in User.objects.filter(is_staff=True):
         try:

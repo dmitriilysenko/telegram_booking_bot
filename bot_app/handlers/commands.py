@@ -19,6 +19,7 @@ from bot_app.keyboards import (
     get_return_keyboard, get_profile_keyboard, get_booking_keyboard,
     get_cancel_booking_keyboard
 )
+from telebot.formatting import escape_markdown
 
 
 def get_user_by_telegram_id(telegram_id: int):
@@ -82,8 +83,8 @@ def profile_command(message: Message):
             'Стрелок IPSC и PCP' if user.is_airsoft_member else 'Стрелок PCP')
     text = (
         f'👤 *Личный кабинет*\n\n'
-        f'Имя: {user.display_name}\n'
-        f'Username: @{user.username or "—"}\n'
+        f'Имя: {escape_markdown(user.display_name)}\n'
+        f'Username: @{escape_markdown(user.username or "—")}\n'
         f'Статус: {status}\n'
         f'Airsoft: {"✅" if user.is_airsoft_member else "❌"}\n'
         f'Пол: {"👦" if user.gender == "M" else "👧" if user.gender == "F" else "—"}\n'

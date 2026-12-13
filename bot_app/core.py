@@ -4,6 +4,7 @@ from functools import lru_cache
 from django.core.exceptions import ImproperlyConfigured
 from telebot import TeleBot, apihelper
 from telebot.handler_backends import BaseMiddleware
+from telebot.formatting import escape_html
 
 
 logger = logging.getLogger(__name__)
@@ -34,9 +35,8 @@ class FsmResetMiddleware(BaseMiddleware):
 bot.setup_middleware(FsmResetMiddleware())
 
 def format_mention(user):
-    """Упоминание через HTML-ссылку — работает и без username."""
     name = user.display_name or user.first_name or f'ID {user.telegram_id}'
-    return f'<a href="tg://user?id={user.telegram_id}">{name}</a>'
+    return f'<a href="tg://user?id={user.telegram_id}">{escape_html(name)}</a>'
 
 def is_admin(user):
     return bool(user and user.is_staff)

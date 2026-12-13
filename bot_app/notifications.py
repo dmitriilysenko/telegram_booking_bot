@@ -2,6 +2,7 @@ from bot_app.core import GROUP_CHAT_ID, bot, logger
 from bot_app.services.schedule import format_schedule_text
 from .config import WEEKDAY_NAMES
 from .models import User
+from telebot.formatting import escape_markdown
 
 
 def _notify_admins_cancellation(user, dt, t):
@@ -9,8 +10,8 @@ def _notify_admins_cancellation(user, dt, t):
     day_name = WEEKDAY_NAMES[dt.weekday()]
     text = (
         f'❌ *Запись отменена*\n\n'
-        f'👤 {user.display_name or user.first_name} '
-        f'(@{user.username or "—"})\n'
+        f'👤 {escape_markdown(user.display_name or user.first_name)} '
+        f'(@{escape_markdown(user.username or "—")})\n'
         f'📅 {day_name} {dt.strftime("%d.%m")}\n'
         f'⏰ {t.strftime("%H:%M")}'
     )

@@ -4,6 +4,7 @@ from django.utils import timezone
 
 from bot_app.models import AirsoftTraining, AirsoftConfirmation
 from bot_app.config import WEEKDAY_NAMES
+from telebot.formatting import escape_markdown
 
 
 STATUS_ICONS = {
@@ -58,7 +59,7 @@ def format_airsoft_text(training=None):
         '',
         'Подтвердили участие:',
     ]
-    lines.extend([f'{i}. {c.user.display_name}' for i, c in
+    lines.extend([f'{i}. {escape_markdown(c.user.display_name)}' for i, c in
                   enumerate(confirmed, 1)] or ['—'])
     lines.append('')
     lines.append('Не смогут участвовать:')
