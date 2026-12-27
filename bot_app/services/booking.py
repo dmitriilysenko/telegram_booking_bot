@@ -4,7 +4,8 @@ from django.utils import timezone
 from bot_app.models import Booking, User
 from bot_app.config import (
     WEEKDAY_NAMES, BOOKING_OPEN_HOUR,
-    PREDETERMINED_SLOTS, MAX_PEOPLE_PER_SLOT
+    PREDETERMINED_SLOTS, MAX_PEOPLE_PER_SLOT,
+    is_non_working_day,
 )
 from .schedule import get_current_week_start
 from .schedule import format_schedule_text
@@ -15,6 +16,7 @@ def check_booking_limits(user, dt: date, time_obj: time = None) -> tuple:
     """
     Проверяет ограничения для пользователя:
     - Нельзя записаться на прошлое
+    - Нельзя записаться в нерабочий день (праздник/перенос)
     - Нельзя записаться ранее BOOKING_OPEN_HOUR понедельника
     - Не более 1 записи в день
     - Не более 3 записей в неделю
@@ -29,6 +31,12 @@ def check_booking_limits(user, dt: date, time_obj: time = None) -> tuple:
         now_time = timezone.localtime(timezone.now()).time()
         if time_obj <= now_time:
             return False, "❌ Нельзя записаться на прошедшее время!"
+
+    if is_non_working_day(dt):
+        return False, (
+            f"❌ *{dt.strftime('%d.%m.%Y')}* — нерабочий день, занятия не проводятся!\n"
+            f"Выбери другую дату."
+        )
 
     # Проверка: нельзя записаться ранее BOOKING_OPEN_HOUR понедельника
     week_start = get_current_week_start()
@@ -130,6 +138,13 @@ def reserve_predetermined_slots() -> int:
         if days_ahead < 0:
             days_ahead += 7
         dt = week_start + timedelta(days=days_ahead)
+
+        if is_non_working_day(dt):
+            logger.info(
+                f'ℹ️ PREDETERMINED: {dt} — нерабочий день, слот пропущен'
+            )
+            skipped += 1
+            continue
 
         # 2. Находим пользователя
         user = User.objects.filter(telegram_id=telegram_id).first()

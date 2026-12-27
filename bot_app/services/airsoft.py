@@ -15,11 +15,17 @@ STATUS_ICONS = {
 
 
 def get_training_dt(week_start: date) -> datetime:
-    """aware datetime тренировки: пятница 16:20."""
-    dt = week_start + timedelta(days=4)  # пятница
-    return timezone.make_aware(
-        datetime.combine(dt, datetime.min.time()).replace(hour=16, minute=20)
-    )
+    """
+    Возвращает список дат тренировок на неделе:
+    - всегда пятница
+    - + понедельник, если это второй понедельник месяца (8–14 число)
+    """
+    friday = week_start + timedelta(days=4)
+    dates = [friday]
+    monday = week_start  # понедельник — начало недели
+    if 8 <= monday.day <= 14:
+        dates.append(monday)
+    return dates
 
 
 def format_airsoft_text(training=None):

@@ -6,6 +6,7 @@ from bot_app.models import Booking, HiddenSlot
 from bot_app.core import BOT_LINK
 from bot_app.config import (
     MAX_PEOPLE_PER_SLOT, VALID_SLOTS, WEEKDAY_NAMES, WEEKDAY_NAMES_SHORT,
+    is_non_working_day,
 )
 from telebot.formatting import escape_markdown
 
@@ -21,6 +22,7 @@ def get_week_range(week_start: date) -> str:
     week_end = week_start + timedelta(days=6)
     return f'{week_start.strftime("%d.%m")} – {week_end.strftime("%d.%m")}'
 
+
 def format_slot(slot: dict) -> str:
     time_str = slot['time'].strftime('%H:%M')
     if slot['is_full']:
@@ -29,6 +31,7 @@ def format_slot(slot: dict) -> str:
         return f'🟡 {time_str} — доступно 1 место'
     return f'🟢 {time_str} — доступно {slot["free_places"]} места'
 
+
 def is_slot_hidden(dt, time_obj) -> bool:
     """Проверяет, скрыт ли слот (по дате или по дню недели)."""
     day = dt.weekday()
@@ -36,6 +39,7 @@ def is_slot_hidden(dt, time_obj) -> bool:
         Q(date=dt, time=time_obj) |
         Q(day_of_week=day, time=time_obj)
     ).exists()
+
 
 def get_slots_for_week(week_start: date = None, show_past: bool = False) -> list:
     if week_start is None:
@@ -56,6 +60,9 @@ def get_slots_for_week(week_start: date = None, show_past: bool = False) -> list
         if days_ahead < 0:
             days_ahead += 7
         dt = week_start + timedelta(days=days_ahead)
+
+        if is_non_working_day(dt):
+            continue
 
         slot_dt = timezone.make_aware(datetime.combine(dt, time_obj))
         if not show_past and slot_dt <= now:

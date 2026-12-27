@@ -257,6 +257,7 @@ def schedule_cancellation_notification(week_start, cancelled_by_telegram_id: int
     if _scheduler is None:
         logger.error('⚠️ Планировщик не запущен')
         return
+
     run_at = timezone.now() + timedelta(minutes=CANCELLATION_DELAY_MINUTES)
     job_id = f'airsoft_cancel_{week_start.isoformat()}'
     _scheduler.add_job(
