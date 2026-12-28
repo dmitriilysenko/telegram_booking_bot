@@ -1,1 +1,1 @@
-from . import commands, callbacks, navigation
+from . import admin, commands, callbacks, navigation
