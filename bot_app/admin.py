@@ -96,10 +96,10 @@ class ReviewAdmin(admin.ModelAdmin):
 
 @admin.register(AirsoftTraining)
 class AirsoftTrainingAdmin(admin.ModelAdmin):
-    list_display = ('id', 'week_start', 'status', 'cancelled_by', 'updated_at')
-    list_filter = ('status', 'week_start')
+    list_display = ('id', 'date', 'status', 'cancelled_by', 'updated_at')
+    list_filter = ('status', 'date')
     readonly_fields = ('updated_at',)
-    ordering = ('-week_start',)
+    ordering = ('-date',)
 
 
 @admin.register(AirsoftConfirmation)

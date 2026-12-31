@@ -523,17 +523,17 @@ def airsoft_confirm(call: CallbackQuery):
 
     # 2. Тренер — меняет статус тренировки
     if user.is_trainer:
-        training, _ = AirsoftTraining.objects.get_or_create(week_start=week_start)
+        training, _ = AirsoftTraining.objects.get_or_create(date=today)
         if confirmed:
             training.status = 'confirmed'
             training.cancelled_by = None
             training.cancelled_at = None
-            cancel_scheduled_cancellation(week_start)
+            cancel_scheduled_cancellation(today)
         else:
             training.status = 'cancelled'
             training.cancelled_by = user
             training.cancelled_at = timezone.now()
-            schedule_cancellation_notification(week_start, user.telegram_id)
+            schedule_cancellation_notification(today, user.telegram_id)
         training.save(update_fields=(
             'status', 'cancelled_by', 'cancelled_at', 'updated_at',
         ))

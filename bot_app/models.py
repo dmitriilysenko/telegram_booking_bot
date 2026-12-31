@@ -102,7 +102,7 @@ class Review(models.Model):
 
 class AirsoftTraining(models.Model):
     """
-    Airsoft-тренировка (одна на группу в неделю).
+    Airsoft-тренировка (конкретная дата).
 
     Статус меняет тренер (is_trainer) через бот:
     - pending   — тренер ещё не подтвердил
@@ -114,7 +114,7 @@ class AirsoftTraining(models.Model):
         ('confirmed', 'Тренировка подтверждена'),
         ('cancelled', 'Тренировка отменена'),
     )
-    week_start = models.DateField(verbose_name='Неделя')
+    date = models.DateField(verbose_name='Дата тренировки')
     status = models.CharField(
         max_length=10, choices=STATUS_CHOICES, default='pending',
         verbose_name='Статус',
@@ -134,12 +134,12 @@ class AirsoftTraining(models.Model):
         verbose_name = 'Airsoft-тренировка'
         verbose_name_plural = 'Airsoft-тренировки'
         constraints = (
-            models.UniqueConstraint(fields=('week_start',), name='unique_airsoft_training'),
+            models.UniqueConstraint(fields=('date',), name='unique_airsoft_training'),
         )
-        ordering = ('week_start',)
+        ordering = ('date',)
 
     def __str__(self):
-        return f'{self.week_start} — {self.get_status_display()}'
+        return f'{self.date} — {self.get_status_display()}'
 
 
 class AirsoftConfirmation(models.Model):
@@ -155,7 +155,10 @@ class AirsoftConfirmation(models.Model):
         verbose_name = 'Подтверждение airsoft'
         verbose_name_plural = 'Подтверждения airsoft'
         constraints = (
-            models.UniqueConstraint(fields=('user', 'week_start'), name='unique_airsoft_confirmation'),
+            models.UniqueConstraint(
+                fields=('user', 'week_start'),
+                name='unique_airsoft_confirmation',
+            ),
         )
 
     def __str__(self):

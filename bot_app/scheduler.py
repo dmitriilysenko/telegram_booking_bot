@@ -25,13 +25,13 @@ from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 from .models import Booking, User, AirsoftTraining, AirsoftConfirmation
 from .core import bot, logger, GROUP_CHAT_ID, BOT_LINK, format_mention
 from .config import (
-    WEEKDAY_NAMES, BOOKING_OPEN_HOUR, SLOTS_BY_DAY,
+    WEEKDAY_NAMES, BOOKING_OPEN_HOUR, SLOTS_BY_DAY, is_non_working_day
 )
 from .services.schedule import (
     format_schedule_text,
-    get_current_week_start, get_week_range,
+    get_current_week_start, get_week_range, get_slots_for_week
 )
-from .services.airsoft import get_training_dt
+from .services.airsoft import get_training_dates
 from bot_app.services.booking import reserve_predetermined_slots
 
 
@@ -117,6 +117,9 @@ def check_upcoming_slots_and_remind():
     """
     now = timezone.localtime(timezone.now())
     today = now.date()
+    if is_non_working_day(today):
+        logger.debug(f'ℹ️ {today} — нерабочий день, напоминания пропущены')
+        return
     today_weekday = today.weekday()
 
     slot_times = SLOTS_BY_DAY.get(today_weekday, ())
@@ -150,24 +153,45 @@ def check_upcoming_slots_and_remind():
 # РАСПИСАНИЕ (винтовки)
 # ============================================================
 def open_booking_week():
-    """Пн 09:00: резервирует предзаписи, затем уведомляет об открытии."""
+    """Пн 09:00: резервирует предзаписи, затем уведомляет об открытии.
+    Если на неделе нет доступных слотов — ничего не делаем.
+    """
+    week_start = get_current_week_start()
+    slots = get_slots_for_week(week_start, show_past=False)
+
+    # 🔴 Критерий: есть ли на неделе возможность записи
+    if not slots:
+        logger.info(
+            f'ℹ️ На неделе {get_week_range(week_start)} нет доступных слотов — '
+            f'открытие записи пропущено'
+        )
+        return
+
     try:
         reserve_predetermined_slots()
     except Exception as e:
         logger.error(f'❌ Резервирование предзаписей: {e}')
+
     try:
         send_booking_open_notification()
     except Exception as e:
         logger.error(f'❌ Уведомление об открытии: {e}')
 
 def send_daily_schedule():
-    """17:30 — расписание в группу (только Пн–Пт)."""
+    """17:30 — расписание в группу (только Пн–Чт)."""
     if not GROUP_CHAT_ID:
         return
 
     today = timezone.localdate()
     if today.weekday() >= 4:
         logger.info('ℹ️ Выходной/пятница — расписание не отправляем')
+        return
+    if is_non_working_day(today):
+        logger.info(f'ℹ️ {today} — нерабочий день, расписание не отправляем')
+        return
+    slots = get_slots_for_week(show_past=False)
+    if not slots:
+        logger.info('ℹ️ На неделе не осталось интервалов — расписание не отправляем')
         return
 
     try:
@@ -207,25 +231,43 @@ def deactivate_past_bookings() -> int:
 # ============================================================
 
 def send_airsoft_reminder():
-    """Рассылка опроса только тем, кто ещё не ответил."""
+    """Рассылка опроса только тем, кто ещё не подтвердил.
+    В понедельник — только на airsoft-ных неделях (нечётная ISO-неделя).
+    В пятницу — всегда.
+    """
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
 
-    training = AirsoftTraining.objects.filter(week_start=week_start).first()
+    # Понедельник — только на airsoft-ных неделях
+    if today.weekday() == 0:
+        iso_week = week_start.isocalendar()[1]
+        if iso_week % 2 == 0:
+            logger.info(
+                f'ℹ️ Airsoft: чётная неделя {iso_week}, '
+                f'понедельничный опрос пропущен'
+            )
+            return
+
+    if is_non_working_day(today):
+        logger.info(f'ℹ️ {today} — нерабочий день, опрос airsoft не шлём')
+        return
+
+    training = AirsoftTraining.objects.filter(date=today).first()
     if not training or training.status == 'cancelled':
         logger.info('ℹ️ Airsoft: тренировка отменена/нет — опрос не шлём')
         return
 
-    answered_ids = AirsoftConfirmation.objects.filter(
+    confirmed_ids = AirsoftConfirmation.objects.filter(
         week_start=week_start,
+        confirmed=True,
     ).values_list('user_id', flat=True)
 
     users = User.objects.filter(
         is_airsoft_member=True,
-    ).exclude(id__in=answered_ids)
+    ).exclude(id__in=confirmed_ids)
 
     if not users.exists():
-        logger.info('ℹ️ Airsoft: все уже ответили — пропускаем')
+        logger.info('ℹ️ Airsoft: все уже подтвердили — пропускаем')
         return
 
     keyboard = InlineKeyboardMarkup().add(
@@ -244,48 +286,49 @@ def send_airsoft_reminder():
 
 
 def create_weekly_airsoft_trainings():
+    """Создаёт AirsoftTraining на каждую дату тренировки текущей недели."""
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
-    _, created = AirsoftTraining.objects.get_or_create(
-        week_start=week_start,
-        defaults={'status': 'pending'},
-    )
-    if created:
-        logger.info(f'🆕 AirsoftTraining на {week_start}')
+    dates = get_training_dates(week_start)
 
-def schedule_cancellation_notification(week_start, cancelled_by_telegram_id: int):
+    for d in dates:
+        _, created = AirsoftTraining.objects.get_or_create(
+            date=d,
+            defaults={'status': 'pending'},
+        )
+        if created:
+            logger.info(f'🆕 AirsoftTraining на {d}')
+
+def schedule_cancellation_notification(date, cancelled_by_telegram_id: int):
     if _scheduler is None:
         logger.error('⚠️ Планировщик не запущен')
         return
 
     run_at = timezone.now() + timedelta(minutes=CANCELLATION_DELAY_MINUTES)
-    job_id = f'airsoft_cancel_{week_start.isoformat()}'
+    job_id = f'airsoft_cancel_{date.isoformat()}'
     _scheduler.add_job(
         send_cancellation_notification,
         trigger=DateTrigger(run_date=run_at),
-        args=[week_start, cancelled_by_telegram_id],
+        args=[date, cancelled_by_telegram_id],
         id=job_id,
         replace_existing=True,
     )
 
-def cancel_scheduled_cancellation(week_start):
-    """
-    Отменяет запланированное уведомление об отмене airsoft (если было).
-    Вызывается, когда тренер передумал и подтвердил тренировку.
-    """
+
+def cancel_scheduled_cancellation(date):
     if _scheduler is None:
         logger.warning('⚠️ Планировщик не запущен — нечего отменять')
         return
-    job_id = f'airsoft_cancel_{week_start.isoformat()}'
+    job_id = f'airsoft_cancel_{date.isoformat()}'
     try:
         _scheduler.remove_job(job_id)
         logger.info(f'🗑 Отменено уведомление об отмене {job_id}')
     except Exception as e:
-        # JobNotFound — нормально (уведомление не было запланировано)
         logger.debug(f'Job {job_id} не найден: {e}')
 
-def send_cancellation_notification(week_start, cancelled_by_telegram_id: int):
-    training = AirsoftTraining.objects.filter(week_start=week_start).first()
+
+def send_cancellation_notification(date, cancelled_by_telegram_id: int):
+    training = AirsoftTraining.objects.filter(date=date).first()
     if not training or training.status != 'cancelled':
         return
 
@@ -300,12 +343,12 @@ def send_cancellation_notification(week_start, cancelled_by_telegram_id: int):
     if not recipients:
         return
 
-    dt = get_training_dt(week_start)
-    weekday = WEEKDAY_NAMES[dt.weekday()]
+    weekday = WEEKDAY_NAMES[date.weekday()]
     text = (
         f'❌ *Тренер отменил тренировку по airsoft*\n\n'
-        f'Когда: {weekday} {dt.strftime("%d.%m %H:%M")}'
+        f'Когда: {weekday} {date.strftime("%d.%m")}'
     )
+
     for telegram_id in recipients:
         try:
             bot.send_message(telegram_id, text, parse_mode='Markdown')
@@ -317,10 +360,23 @@ def send_cancellation_notification(week_start, cancelled_by_telegram_id: int):
 # ============================================================
 
 def send_booking_open_notification():
-    """Пн 09:00 — уведомление в группу, что запись открыта."""
+    """Пн 09:00 — уведомление в группу, что запись открыта.
+    Отправляется только если на неделе есть хотя бы один доступный слот.
+    """
     if not GROUP_CHAT_ID:
         return
+
     week_start = get_current_week_start()
+    slots = get_slots_for_week(week_start, show_past=False)
+
+    # 🔴 Критерий: есть ли на неделе возможность записи
+    if not slots:
+        logger.info(
+            f'ℹ️ На неделе {get_week_range(week_start)} нет доступных слотов — '
+            f'уведомление об открытии не отправляем'
+        )
+        return
+
     week_range = get_week_range(week_start)
     text = (
         f'🔔 *Запись открыта!*\n\n'
@@ -382,10 +438,19 @@ def start_scheduler():
         replace_existing=True,
     )
 
+    # Опрос airsoft — пятница 12:00 (всегда)
     _scheduler.add_job(
         send_airsoft_reminder,
         trigger=CronTrigger(day_of_week='fri', hour=12, minute=0),
-        id='airsoft_reminder',
+        id='airsoft_reminder_friday',
+        replace_existing=True,
+    )
+
+    # Опрос airsoft — понедельник 12:00 (функция сама проверит чётность недели)
+    _scheduler.add_job(
+        send_airsoft_reminder,
+        trigger=CronTrigger(day_of_week='mon', hour=12, minute=0),
+        id='airsoft_reminder_monday',
         replace_existing=True,
     )
 
